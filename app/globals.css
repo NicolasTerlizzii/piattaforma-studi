@@ -1,26 +1,52 @@
 @import "tailwindcss";
 
+/* Design: nero + accenti neon (riferimento fornito dall'utente) */
+@theme {
+  --color-bg: #000000;
+  --color-surface: #111111;
+  --color-surface-2: #1a1a1a;
+  --color-line: #2a2a2a;
+  --color-ink: #ffffff;
+  --color-muted: #8a8a8a;
+
+  --color-neon-yellow: #f2f24b;
+  --color-neon-pink: #e85fa0;
+  --color-neon-green: #3ddc5f;
+  --color-neon-blue: #4a8bf5;
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 28px;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Campi dei moduli coerenti col tema */
+input,
+select,
+textarea {
+  color-scheme: dark;
+}
+
+/* Spazio per la barra di navigazione in basso + area sicura iPhone */
+.pb-safe-nav {
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .pb-safe-nav {
+    padding-bottom: 2.5rem;
+  }
 }
