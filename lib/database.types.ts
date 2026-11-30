@@ -147,13 +147,16 @@ export type Database = {
       exams: {
         Row: {
           cfu: number
+          code: string | null
           coefficient: number
           color: string
           created_at: string
           grade: number | null
           honors: boolean
           id: string
+          kind: Database["public"]["Enums"]["exam_kind"]
           name: string
+          optional: boolean
           passed_on: string | null
           semester: number | null
           speed: number
@@ -163,13 +166,16 @@ export type Database = {
         }
         Insert: {
           cfu: number
+          code?: string | null
           coefficient?: number
           color?: string
           created_at?: string
           grade?: number | null
           honors?: boolean
           id?: string
+          kind?: Database["public"]["Enums"]["exam_kind"]
           name: string
+          optional?: boolean
           passed_on?: string | null
           semester?: number | null
           speed?: number
@@ -179,13 +185,16 @@ export type Database = {
         }
         Update: {
           cfu?: number
+          code?: string | null
           coefficient?: number
           color?: string
           created_at?: string
           grade?: number | null
           honors?: boolean
           id?: string
+          kind?: Database["public"]["Enums"]["exam_kind"]
           name?: string
+          optional?: boolean
           passed_on?: string | null
           semester?: number | null
           speed?: number
@@ -571,6 +580,7 @@ export type Database = {
     }
     Enums: {
       deadline_category: "tassa" | "isee" | "borsa" | "piano_studi" | "altro"
+      exam_kind: "esame" | "idoneita"
       exam_status: "da_iniziare" | "in_corso" | "superato"
       notification_kind: "d30" | "d7"
       plan_item_kind: "lezione" | "attivita" | "ripasso"
@@ -687,6 +697,7 @@ export const Constants = {
   public: {
     Enums: {
       deadline_category: ["tassa", "isee", "borsa", "piano_studi", "altro"],
+      exam_kind: ["esame", "idoneita"],
       exam_status: ["da_iniziare", "in_corso", "superato"],
       notification_kind: ["d30", "d7"],
       plan_item_kind: ["lezione", "attivita", "ripasso"],

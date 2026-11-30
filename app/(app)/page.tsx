@@ -6,6 +6,7 @@ import { ProgressTrack, ThinProgress } from "@/components/ui/progress-track";
 import { Star } from "@/components/ui/star";
 import { daysBetween, formatShortDate, isoDaysAgo, relativeDays, todayInZone } from "@/lib/core/dates";
 import { formatDuration, formatMinutes } from "@/lib/core/time";
+import { careerSummary, formatDecimal } from "@/lib/core/career";
 
 export default async function HomePage() {
   const profile = await getProfile();
@@ -14,7 +15,7 @@ export default async function HomePage() {
 
   const weekAgo = isoDaysAgo(7);
   const [examsRes, sessionsRes, itemsRes, deadlinesRes, studyRes] = await Promise.all([
-    supabase.from("exams").select("id, name, cfu, status, grade").order("created_at"),
+    supabase.from("exams").select("id, cfu, status, kind, grade, honors"),
     supabase
       .from("exam_sessions")
       .select("date, exam_id, exams(name)")
@@ -41,8 +42,7 @@ export default async function HomePage() {
   const plannedMin = items.reduce((a, i) => a + i.minutes, 0);
   const doneMin = items.filter((i) => i.completed_at).reduce((a, i) => a + i.minutes, 0);
   const todayPct = plannedMin ? doneMin / plannedMin : 0;
-  const passed = exams.filter((e) => e.status === "superato");
-  const earnedCfu = passed.reduce((a, e) => a + e.cfu, 0);
+  const career = careerSummary(exams, profile.total_cfu);
   const studiedWeekSec = (studyRes.data ?? []).reduce((a, s) => a + s.duration_sec, 0);
   const urgent = deadlines.filter((d) => daysBetween(today, d.due_date) <= 30);
 
@@ -84,7 +84,7 @@ export default async function HomePage() {
               </CardText>
             </>
           )}
-          <ProgressTrack value={exams.length ? passed.length / exams.length : 0} label="Esami superati" className="mt-5" />
+          <ProgressTrack value={career.earnedCfu / career.totalCfu} label="CFU acquisiti" className="mt-5" />
         </Card>
 
         {/* Oggi */}
@@ -120,14 +120,16 @@ export default async function HomePage() {
         </Link>
 
         {/* Carriera */}
-        <Card tone="green">
+        <Link href="/esami" className="group">
+        <Card tone="green" className="h-full transition-transform group-hover:-translate-y-0.5">
           <CardTitle>Carriera</CardTitle>
           <p className="mt-2 text-3xl font-extrabold">
-            {earnedCfu}
-            <span className="text-base font-bold opacity-60">/{profile.total_cfu}</span>
+            {career.earnedCfu}
+            <span className="text-base font-bold opacity-60">/{career.totalCfu}</span>
           </p>
-          <CardText>CFU</CardText>
+          <CardText>CFU · media {formatDecimal(career.average)}</CardText>
         </Card>
+        </Link>
 
         {/* Settimana */}
         <Card tone="outline" className="col-span-2 flex items-center justify-between lg:col-span-1 lg:block">

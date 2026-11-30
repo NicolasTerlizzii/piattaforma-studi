@@ -1,0 +1,137 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Pencil } from "lucide-react";
+import { getProfile, requireUser } from "@/lib/auth";
+import { ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ChipLink } from "@/components/ui/chip";
+import { PageHeader } from "@/components/ui/page-header";
+import { ProgressTrack } from "@/components/ui/progress-track";
+import { isNeonColor } from "@/lib/colors";
+import { daysBetween, formatShortDate, relativeDays, todayInZone } from "@/lib/core/dates";
+import { examProgress, studyMinutes } from "@/lib/core/lessons";
+import { formatDuration, formatMinutes } from "@/lib/core/time";
+import { LessonsPanel } from "../_components/lessons-panel";
+import { OutcomePanel } from "../_components/outcome-panel";
+import { SessionsPanel } from "../_components/sessions-panel";
+import { TasksPanel } from "../_components/tasks-panel";
+
+export const metadata: Metadata = { title: "Esame" };
+
+const TABS = [
+  { key: "lezioni", label: "Lezioni" },
+  { key: "appelli", label: "Appelli" },
+  { key: "attivita", label: "Attività" },
+  { key: "esito", label: "Esito" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+const fmtX = (n: number) => `${String(n).replace(".", ",")}x`;
+
+export default async function ExamPage({ params, searchParams }: PageProps<"/esami/[id]">) {
+  const { id } = await params;
+  const { scheda } = await searchParams;
+  const profile = await getProfile();
+  const { supabase } = await requireUser();
+  const today = todayInZone(profile.timezone);
+
+  const { data: exam } = await supabase.from("exams").select("*").eq("id", id).maybeSingle();
+  if (!exam) notFound();
+
+  const isIdoneita = exam.kind === "idoneita";
+  const tabs = isIdoneita ? TABS.filter((t) => t.key === "esito" || t.key === "appelli") : TABS;
+  const fallback: Tab = isIdoneita ? "esito" : exam.status === "superato" ? "esito" : "lezioni";
+  const tab: Tab = tabs.find((t) => t.key === scheda)?.key ?? fallback;
+
+  const [lessonsRes, sessionsRes, tasksRes] = await Promise.all([
+    supabase.from("lessons").select("id, title, duration_sec, progress_sec, completed_at").eq("exam_id", id).order("position"),
+    supabase.from("exam_sessions").select("id, date, registration_deadline, is_target, outcome").eq("exam_id", id).order("date"),
+    supabase.from("tasks").select("id, title, duration_min, completed_at").eq("exam_id", id).order("position"),
+  ]);
+  const lessons = lessonsRes.data ?? [];
+  const sessions = sessionsRes.data ?? [];
+  const tasks = tasksRes.data ?? [];
+
+  const progress = examProgress(lessons);
+  const openTaskMin = tasks.filter((t) => !t.completed_at).reduce((a, t) => a + t.duration_min, 0);
+  const remainingStudy = studyMinutes(progress.remainingSec, exam.speed, exam.coefficient) + openTaskMin;
+  const target = sessions.find((s) => s.is_target && !s.outcome && s.date >= today);
+  const tone = exam.status === "superato" ? "outline" : isNeonColor(exam.color) ? exam.color : "yellow";
+
+  return (
+    <>
+      <PageHeader
+        title={exam.name}
+        backHref="/esami"
+        subtitle={[exam.code && `Cod. ${exam.code}`, `${exam.cfu} CFU`, exam.year && `${exam.year}° anno`, isIdoneita && "Idoneità", exam.optional && "Facoltativo"]
+          .filter(Boolean)
+          .join(" · ")}
+        action={
+          <ButtonLink href={`/esami/${id}/modifica`} variant="outline" className="h-11 w-11 px-0" aria-label="Modifica esame">
+            <Pencil className="size-4" />
+          </ButtonLink>
+        }
+      />
+
+      {!isIdoneita && (
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <Card tone={tone} className="col-span-2">
+            <p className="text-sm font-bold">Lezioni viste</p>
+            <p className="mt-1 text-4xl font-extrabold">{Math.round(progress.ratio * 100)}%</p>
+            <ProgressTrack value={progress.ratio} label="Lezioni viste" onNeon={tone !== "outline"} className="mt-3" />
+            <p className="mt-2 text-xs font-semibold opacity-70">
+              {progress.completedCount}/{lessons.length} lezioni · {formatDuration(progress.watchedSec)} su {formatDuration(progress.totalSec)}
+            </p>
+          </Card>
+          <Card tone="outline">
+            <p className="text-sm font-bold">Studio rimanente</p>
+            <p className="mt-1 text-3xl font-extrabold">{formatMinutes(remainingStudy)}</p>
+            <p className="text-xs text-muted">
+              video a {fmtX(exam.speed)} × {fmtX(exam.coefficient)}
+              {openTaskMin > 0 && " + attività"}
+            </p>
+          </Card>
+          <Card tone="outline">
+            <p className="text-sm font-bold">Obiettivo</p>
+            {target ? (
+              <>
+                <p className="mt-1 text-3xl font-extrabold">{formatShortDate(target.date)}</p>
+                <p className="text-xs text-muted">{relativeDays(daysBetween(today, target.date))}</p>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-muted">Nessun appello ⭐ scelto</p>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <nav aria-label="Sezioni dell'esame" className="mb-5 flex flex-wrap gap-2">
+        {tabs.map((t) => (
+          <ChipLink key={t.key} href={`/esami/${id}?scheda=${t.key}`} active={tab === t.key} scroll={false}>
+            {t.label}
+            {t.key === "lezioni" && lessons.length > 0 && ` (${lessons.length})`}
+            {t.key === "appelli" && sessions.length > 0 && ` (${sessions.length})`}
+            {t.key === "attivita" && tasks.length > 0 && ` (${tasks.length})`}
+          </ChipLink>
+        ))}
+      </nav>
+
+      <div className="max-w-3xl">
+        {tab === "lezioni" && <LessonsPanel examId={id} lessons={lessons} />}
+        {tab === "appelli" && <SessionsPanel examId={id} sessions={sessions} today={today} />}
+        {tab === "attivita" && <TasksPanel examId={id} tasks={tasks} />}
+        {tab === "esito" && (
+          <OutcomePanel
+            examId={id}
+            kind={exam.kind}
+            passed={exam.status === "superato"}
+            grade={exam.grade}
+            honors={exam.honors}
+            passedOn={exam.passed_on}
+            defaultDate={sessions.filter((s) => s.date <= today && !s.outcome).at(-1)?.date ?? today}
+          />
+        )}
+      </div>
+    </>
+  );
+}
