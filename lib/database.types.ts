@@ -107,9 +107,11 @@ export type Database = {
           exam_id: string
           id: string
           is_target: boolean
+          location: string | null
           note: string | null
           outcome: Database["public"]["Enums"]["session_outcome"] | null
           registration_deadline: string | null
+          start_time: string | null
           user_id: string
         }
         Insert: {
@@ -118,9 +120,11 @@ export type Database = {
           exam_id: string
           id?: string
           is_target?: boolean
+          location?: string | null
           note?: string | null
           outcome?: Database["public"]["Enums"]["session_outcome"] | null
           registration_deadline?: string | null
+          start_time?: string | null
           user_id?: string
         }
         Update: {
@@ -129,9 +133,11 @@ export type Database = {
           exam_id?: string
           id?: string
           is_target?: boolean
+          location?: string | null
           note?: string | null
           outcome?: Database["public"]["Enums"]["session_outcome"] | null
           registration_deadline?: string | null
+          start_time?: string | null
           user_id?: string
         }
         Relationships: [

@@ -146,6 +146,8 @@ export async function addSession(examId: string, _: FormState, f: FormData): Pro
     date: parsed.value.date,
     registration_deadline: parsed.value.registrationDeadline,
     is_target: parsed.value.isTarget,
+    location: parsed.value.location,
+    start_time: parsed.value.startTime,
   });
   if (error) return { error: GENERIC };
   refresh(examId);

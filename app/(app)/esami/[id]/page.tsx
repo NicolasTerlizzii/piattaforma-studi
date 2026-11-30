@@ -45,7 +45,11 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
 
   const [lessonsRes, sessionsRes, tasksRes] = await Promise.all([
     supabase.from("lessons").select("id, title, duration_sec, progress_sec, completed_at").eq("exam_id", id).order("position"),
-    supabase.from("exam_sessions").select("id, date, registration_deadline, is_target, outcome").eq("exam_id", id).order("date"),
+    supabase
+      .from("exam_sessions")
+      .select("id, date, registration_deadline, is_target, outcome, location, start_time")
+      .eq("exam_id", id)
+      .order("date"),
     supabase.from("tasks").select("id, title, duration_min, completed_at").eq("exam_id", id).order("position"),
   ]);
   const lessons = lessonsRes.data ?? [];
@@ -56,6 +60,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
   const openTaskMin = tasks.filter((t) => !t.completed_at).reduce((a, t) => a + t.duration_min, 0);
   const remainingStudy = studyMinutes(progress.remainingSec, exam.speed, exam.coefficient) + openTaskMin;
   const target = sessions.find((s) => s.is_target && !s.outcome && s.date >= today);
+  const nextSession = sessions.find((s) => !s.outcome && s.date >= today);
   const tone = exam.status === "superato" ? "outline" : isNeonColor(exam.color) ? exam.color : "yellow";
 
   return (
@@ -96,10 +101,20 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
             {target ? (
               <>
                 <p className="mt-1 text-3xl font-extrabold">{formatShortDate(target.date)}</p>
-                <p className="text-xs text-muted">{relativeDays(daysBetween(today, target.date))}</p>
+                <p className="text-xs text-muted">
+                  {relativeDays(daysBetween(today, target.date))}
+                  {target.location && ` · ${target.location}`}
+                  {target.start_time && ` · ${target.start_time.slice(0, 5)}`}
+                </p>
+              </>
+            ) : nextSession ? (
+              <>
+                <p className="mt-2 text-sm text-muted">Nessun appello ⭐ scelto. Il prossimo:</p>
+                <p className="text-lg font-extrabold">{formatShortDate(nextSession.date)}</p>
+                <p className="text-xs text-muted">{[nextSession.location, nextSession.start_time?.slice(0, 5)].filter(Boolean).join(" · ")}</p>
               </>
             ) : (
-              <p className="mt-2 text-sm text-muted">Nessun appello ⭐ scelto</p>
+              <p className="mt-2 text-sm text-muted">Nessun appello in programma</p>
             )}
           </Card>
         </div>

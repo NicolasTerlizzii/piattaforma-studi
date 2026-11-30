@@ -30,13 +30,15 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
   const [examsRes, lessonsRes, sessionsRes] = await Promise.all([
     supabase.from("exams").select("*").order("year", { nullsFirst: false }).order("created_at"),
     supabase.from("lessons").select("exam_id, duration_sec, progress_sec, completed_at"),
-    supabase.from("exam_sessions").select("exam_id, date").gte("date", today).is("outcome", null).order("date"),
+    supabase.from("exam_sessions").select("exam_id, date, is_target").gte("date", today).is("outcome", null).order("date"),
   ]);
   const exams = examsRes.data ?? [];
   const summary = careerSummary(exams, profile.total_cfu);
 
   const lessonsByExam = Map.groupBy(lessonsRes.data ?? [], (l) => l.exam_id);
   const nextByExam = new Map<string, string>();
+  // Mostra l'appello ⭐ obiettivo se c'è, altrimenti il prossimo
+  for (const s of sessionsRes.data ?? []) if (s.is_target) nextByExam.set(s.exam_id, s.date);
   for (const s of sessionsRes.data ?? []) if (!nextByExam.has(s.exam_id)) nextByExam.set(s.exam_id, s.date);
 
   const cards: (ExamCardData & { year: number | null })[] = exams

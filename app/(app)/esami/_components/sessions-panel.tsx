@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useTransition } from "react";
-import { Star as StarIcon, Trash2 } from "lucide-react";
+import { MapPin, Star as StarIcon, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
@@ -16,6 +16,8 @@ export type SessionRowData = {
   registration_deadline: string | null;
   is_target: boolean;
   outcome: "superato" | "non_superato" | "ritirato" | null;
+  location: string | null;
+  start_time: string | null;
 };
 
 const OUTCOME = { superato: "Superato", non_superato: "Non superato", ritirato: "Ritirato" } as const;
@@ -38,6 +40,12 @@ export function SessionsPanel({ examId, sessions, today }: { examId: string; ses
             </Field>
             <Field label="Iscrizione entro" hint="Facoltativo: riceverai un promemoria">
               <Input name="registrationDeadline" type="date" />
+            </Field>
+            <Field label="Aula / sede">
+              <Input name="location" placeholder="Es. Aula Mendel" maxLength={120} />
+            </Field>
+            <Field label="Orario">
+              <Input name="startTime" type="time" />
             </Field>
           </div>
           <label className="flex items-center gap-3 text-sm font-semibold">
@@ -85,6 +93,12 @@ function SessionRow({ examId, session: s, today }: { examId: string; session: Se
           {s.is_target && "⭐ "}
           {s.outcome ? OUTCOME[s.outcome] : past ? "Appello passato" : relativeDays(days)}
         </p>
+        {(s.location || s.start_time) && (
+          <p className={cn("flex items-center gap-1 text-xs font-semibold", !s.is_target && "text-white/80")}>
+            <MapPin className="size-3.5 shrink-0" />
+            {[s.location, s.start_time && `ore ${s.start_time.slice(0, 5)}`].filter(Boolean).join(" · ")}
+          </p>
+        )}
         {s.registration_deadline && !s.outcome && (
           <p className={cn("text-xs", s.is_target ? "opacity-70" : "text-muted")}>
             Iscrizione entro il {formatShortDate(s.registration_deadline)}

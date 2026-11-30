@@ -57,14 +57,26 @@ export function parseLessonForm(f: FormData): Result<{ title: string; durationSe
   return { ok: true, value: { title, durationSec } };
 }
 
-export function parseSessionForm(f: FormData): Result<{ date: string; registrationDeadline: string | null; isTarget: boolean }> {
+export type SessionInput = {
+  date: string;
+  registrationDeadline: string | null;
+  isTarget: boolean;
+  location: string | null;
+  startTime: string | null;
+};
+
+export function parseSessionForm(f: FormData): Result<SessionInput> {
   const date = str(f, "date");
   const registrationDeadline = str(f, "registrationDeadline") || null;
+  const location = str(f, "location") || null;
+  const startTime = str(f, "startTime") || null;
   if (!ISO_DATE.test(date)) return { ok: false, error: "Inserisci la data dell'appello." };
+  if (location && location.length > 120) return { ok: false, error: "Aula troppo lunga (max 120 caratteri)." };
+  if (startTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) return { ok: false, error: "Orario non valido (es. 09:30)." };
   if (registrationDeadline && !ISO_DATE.test(registrationDeadline)) return { ok: false, error: "Data di iscrizione non valida." };
   if (registrationDeadline && registrationDeadline > date)
     return { ok: false, error: "La scadenza di iscrizione deve essere prima dell'appello." };
-  return { ok: true, value: { date, registrationDeadline, isTarget: bool(f, "isTarget") } };
+  return { ok: true, value: { date, registrationDeadline, isTarget: bool(f, "isTarget"), location, startTime } };
 }
 
 export function parseTaskForm(f: FormData): Result<{ title: string; durationMin: number }> {

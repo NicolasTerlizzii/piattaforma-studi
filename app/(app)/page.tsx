@@ -18,7 +18,7 @@ export default async function HomePage() {
     supabase.from("exams").select("id, cfu, status, kind, grade, honors"),
     supabase
       .from("exam_sessions")
-      .select("date, exam_id, exams(name)")
+      .select("date, exam_id, location, start_time, exams(name)")
       .gte("date", today)
       .is("outcome", null)
       .order("is_target", { ascending: false })
@@ -75,6 +75,11 @@ export default async function HomePage() {
               <CardText className="mt-1">
                 Appello il {formatShortDate(nextSession.date)} · {relativeDays(daysBetween(today, nextSession.date))}
               </CardText>
+              {(nextSession.location || nextSession.start_time) && (
+                <CardText className="font-semibold">
+                  📍 {[nextSession.location, nextSession.start_time?.slice(0, 5)].filter(Boolean).join(" · ")}
+                </CardText>
+              )}
             </>
           ) : (
             <>

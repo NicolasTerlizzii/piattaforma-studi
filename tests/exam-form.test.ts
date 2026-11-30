@@ -24,6 +24,11 @@ describe("moduli esami", () => {
       value: { isTarget: true },
     });
     expect(parseSessionForm(fd({ date: "2027-01-20", registrationDeadline: "2027-01-25" })).ok).toBe(false);
+    expect(parseSessionForm(fd({ date: "2027-01-28", location: "Aula Mendel", startTime: "09:30" }))).toMatchObject({
+      ok: true,
+      value: { location: "Aula Mendel", startTime: "09:30" },
+    });
+    expect(parseSessionForm(fd({ date: "2027-01-28", startTime: "25:00" })).ok).toBe(false);
   });
   it("attività in minuti", () => {
     expect(parseTaskForm(fd({ title: "Esercizi cap. 3", duration: "3h" }))).toMatchObject({ ok: true, value: { durationMin: 180 } });
