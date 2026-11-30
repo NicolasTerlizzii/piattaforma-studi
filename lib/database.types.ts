@@ -411,6 +411,7 @@ export type Database = {
         Row: {
           created_at: string
           default_coefficient: number
+          default_lesson_minutes: number
           default_speed: number
           display_name: string | null
           id: string
@@ -426,6 +427,7 @@ export type Database = {
         Insert: {
           created_at?: string
           default_coefficient?: number
+          default_lesson_minutes?: number
           default_speed?: number
           display_name?: string | null
           id: string
@@ -441,6 +443,7 @@ export type Database = {
         Update: {
           created_at?: string
           default_coefficient?: number
+          default_lesson_minutes?: number
           default_speed?: number
           display_name?: string | null
           id?: string

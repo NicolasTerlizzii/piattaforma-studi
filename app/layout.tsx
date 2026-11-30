@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 import "./globals.css";
+import { ServiceWorkerRegister } from "@/components/sw-register";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
   description: "Esami, videolezioni, piano di studio, timer pomodoro e scadenze universitarie.",
   applicationName: "Piattaforma Studi",
   appleWebApp: { capable: true, title: "Studi", statusBarStyle: "black" },
+  icons: { icon: "/icons/icon.svg", apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
@@ -25,7 +27,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="it" className={`${manrope.variable} h-full antialiased`}>
-      <body className="min-h-full bg-bg text-ink">{children}</body>
+      <body className="min-h-full bg-bg text-ink">
+        {children}
+        <ServiceWorkerRegister />
+      </body>
     </html>
   );
 }

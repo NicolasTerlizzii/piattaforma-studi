@@ -1,0 +1,25 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "Piattaforma Studi",
+    short_name: "Studi",
+    description: "Esami, videolezioni, piano di studio, timer pomodoro e scadenze universitarie.",
+    lang: "it",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    background_color: "#000000",
+    theme_color: "#000000",
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+    shortcuts: [
+      { name: "Timer", url: "/timer" },
+      { name: "Piano di oggi", url: "/pianificatore" },
+      { name: "Scadenze", url: "/amministrazione" },
+    ],
+  };
+}

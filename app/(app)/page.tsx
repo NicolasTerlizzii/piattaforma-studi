@@ -7,12 +7,15 @@ import { Star } from "@/components/ui/star";
 import { daysBetween, formatShortDate, isoDaysAgo, relativeDays, todayInZone } from "@/lib/core/dates";
 import { formatDuration, formatMinutes } from "@/lib/core/time";
 import { careerSummary, formatDecimal } from "@/lib/core/career";
+import { syncPlans } from "@/lib/plans";
 
 export default async function HomePage() {
   const profile = await getProfile();
   const { supabase } = await requireUser();
   const today = todayInZone(profile.timezone);
 
+  // ricalcola il piano al primo accesso della giornata
+  await syncPlans();
   const weekAgo = isoDaysAgo(7);
   const [examsRes, sessionsRes, itemsRes, deadlinesRes, studyRes] = await Promise.all([
     supabase.from("exams").select("id, cfu, status, kind, grade, honors"),
@@ -24,7 +27,7 @@ export default async function HomePage() {
       .order("is_target", { ascending: false })
       .order("date")
       .limit(1),
-    supabase.from("plan_items").select("minutes, completed_at").eq("date", today),
+    supabase.from("plan_items").select("id, minutes, completed_at, kind, lessons(title), tasks(title), plans(exams(name))").eq("date", today).order("position"),
     supabase
       .from("deadlines")
       .select("id, title, due_date, amount")
@@ -59,6 +62,15 @@ export default async function HomePage() {
           <Settings className="size-5" />
         </Link>
       </header>
+
+      {urgent.some((d) => daysBetween(today, d.due_date) <= 7) && (
+        <Link href="/amministrazione" className="mb-5 flex items-center justify-between gap-3 rounded-[var(--radius-card)] bg-neon-pink p-4 text-black">
+          <span className="text-sm font-bold">
+            ⚠️ {urgent.filter((d) => daysBetween(today, d.due_date) <= 7).map((d) => `${d.title} (${daysBetween(today, d.due_date) < 0 ? "scaduta" : relativeDays(daysBetween(today, d.due_date))})`).join(" · ")}
+          </span>
+          <ArrowRight className="size-5 shrink-0" />
+        </Link>
+      )}
 
       <div className="mb-6 max-w-xl">
         <p className="mb-2 text-lg font-bold">{Math.round(todayPct * 100)}%</p>
@@ -100,9 +112,19 @@ export default async function HomePage() {
             di oggi
           </CardTitle>
           {items.length ? (
-            <p className="mt-4 text-sm font-semibold">
-              {formatMinutes(doneMin)} su {formatMinutes(plannedMin)}
-            </p>
+            <>
+              <p className="mt-4 text-sm font-semibold">
+                {formatMinutes(doneMin)} su {formatMinutes(plannedMin)}
+              </p>
+              <ul className="mt-3 space-y-1.5 text-xs">
+                {items.slice(0, 4).map((i) => (
+                  <li key={i.id} className={i.completed_at ? "line-through opacity-50" : ""}>
+                    <span className="line-clamp-2 font-semibold">{i.kind === "ripasso" ? `Ripasso ${i.plans?.exams?.name ?? ""}` : (i.lessons?.title ?? i.tasks?.title)}</span>
+                  </li>
+                ))}
+                {items.length > 4 && <li className="opacity-70">+{items.length - 4} altre</li>}
+              </ul>
+            </>
           ) : (
             <p className="mt-4 text-sm">Nessuna lezione in programma. Crea un piano per riempire la giornata.</p>
           )}
@@ -137,13 +159,15 @@ export default async function HomePage() {
         </Link>
 
         {/* Settimana */}
-        <Card tone="outline" className="col-span-2 flex items-center justify-between lg:col-span-1 lg:block">
+        <Link href="/statistiche" className="group col-span-2 lg:col-span-1">
+        <Card tone="outline" className="flex h-full items-center justify-between transition-colors group-hover:bg-surface-2 lg:block">
           <div>
             <CardTitle>Settimana</CardTitle>
             <CardText className="text-muted opacity-100">Ultimi 7 giorni</CardText>
           </div>
           <p className="text-3xl font-extrabold lg:mt-3">{formatDuration(studiedWeekSec)}</p>
         </Card>
+        </Link>
 
         {/* Scadenze */}
         <Card tone="outline" className="col-span-2 lg:col-span-4">

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/database.types";
 
 // Pagine raggiungibili senza login
-const PUBLIC_PATHS = ["/accedi", "/registrati", "/auth"];
+const PUBLIC_PATHS = ["/accedi", "/registrati", "/auth", "/api/cron"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

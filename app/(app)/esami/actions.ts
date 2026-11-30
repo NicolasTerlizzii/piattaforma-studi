@@ -12,12 +12,16 @@ import {
   parseTaskForm,
 } from "@/lib/core/exam-form";
 import { parseLessonList } from "@/lib/core/lessons";
+import { invalidatePlans } from "@/lib/plans";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
 const GENERIC = "Qualcosa è andato storto. Riprova.";
 
-function refresh(examId?: string) {
+async function refresh(examId?: string) {
+  // lezioni, appelli e attività cambiano il piano: si ricalcola alla prossima apertura
+  await invalidatePlans();
+  revalidatePath("/pianificatore");
   revalidatePath("/esami");
   revalidatePath("/");
   if (examId) revalidatePath(`/esami/${examId}`);
@@ -42,7 +46,7 @@ export async function createExam(_: FormState, f: FormData): Promise<FormState> 
     .select("id")
     .single();
   if (error || !data) return { error: GENERIC };
-  refresh();
+  await refresh();
   redirect(`/esami/${data.id}`);
 }
 
@@ -54,14 +58,14 @@ export async function updateExam(examId: string, _: FormState, f: FormData): Pro
   const patch = v.kind === "idoneita" ? { ...v, grade: null, honors: false } : v;
   const { error } = await supabase.from("exams").update(patch).eq("id", examId);
   if (error) return { error: GENERIC };
-  refresh(examId);
+  await refresh(examId);
   redirect(`/esami/${examId}`);
 }
 
 export async function deleteExam(examId: string) {
   const { supabase } = await requireUser();
   await supabase.from("exams").delete().eq("id", examId);
-  refresh();
+  await refresh();
   redirect("/esami");
 }
 
@@ -82,7 +86,7 @@ export async function addLesson(examId: string, _: FormState, f: FormData): Prom
     .from("lessons")
     .insert({ exam_id: examId, title: parsed.value.title, duration_sec: parsed.value.durationSec, position });
   if (error) return { error: GENERIC };
-  refresh(examId);
+  await refresh(examId);
   return { ok: "Lezione aggiunta." };
 }
 
@@ -97,7 +101,7 @@ export async function addLessonsBulk(examId: string, _: FormState, f: FormData):
     .from("lessons")
     .insert(lessons.map((l, i) => ({ exam_id: examId, title: l.title, duration_sec: l.durationSec, position: start + i })));
   if (error) return { error: GENERIC };
-  refresh(examId);
+  await refresh(examId);
   return { ok: `${lessons.length} lezioni aggiunte.` };
 }
 
@@ -108,7 +112,7 @@ export async function setLessonCompleted(examId: string, lessonId: string, compl
     .update(completed ? { completed_at: new Date().toISOString() } : { completed_at: null })
     .eq("id", lessonId);
   if (completed) await markStarted(examId);
-  refresh(examId);
+  await refresh(examId);
 }
 
 /** Durata e minuto raggiunto di una lezione (entrambi facoltativi) */
@@ -128,14 +132,14 @@ export async function setLessonDetails(examId: string, lessonId: string, _: Form
     .eq("id", lessonId);
   if (error) return { error: GENERIC };
   if (progressSec > 0) await markStarted(examId);
-  refresh(examId);
+  await refresh(examId);
   return { ok: done ? "Lezione completata." : "Salvato." };
 }
 
 export async function deleteLesson(examId: string, lessonId: string) {
   const { supabase } = await requireUser();
   await supabase.from("lessons").delete().eq("id", lessonId);
-  refresh(examId);
+  await refresh(examId);
 }
 
 // ───────────── Appelli ─────────────
@@ -154,7 +158,7 @@ export async function addSession(examId: string, _: FormState, f: FormData): Pro
     start_time: parsed.value.startTime,
   });
   if (error) return { error: GENERIC };
-  refresh(examId);
+  await refresh(examId);
   return { ok: "Appello aggiunto." };
 }
 
@@ -162,13 +166,13 @@ export async function setTargetSession(examId: string, sessionId: string) {
   const { supabase } = await requireUser();
   await supabase.from("exam_sessions").update({ is_target: false }).eq("exam_id", examId).eq("is_target", true);
   await supabase.from("exam_sessions").update({ is_target: true }).eq("id", sessionId);
-  refresh(examId);
+  await refresh(examId);
 }
 
 export async function deleteSession(examId: string, sessionId: string) {
   const { supabase } = await requireUser();
   await supabase.from("exam_sessions").delete().eq("id", sessionId);
-  refresh(examId);
+  await refresh(examId);
 }
 
 // ───────────── Attività extra ─────────────
@@ -182,7 +186,7 @@ export async function addTask(examId: string, _: FormState, f: FormData): Promis
     .from("tasks")
     .insert({ exam_id: examId, title: parsed.value.title, duration_min: parsed.value.durationMin, position });
   if (error) return { error: GENERIC };
-  refresh(examId);
+  await refresh(examId);
   return { ok: "Attività aggiunta." };
 }
 
@@ -190,13 +194,13 @@ export async function setTaskCompleted(examId: string, taskId: string, completed
   const { supabase } = await requireUser();
   await supabase.from("tasks").update({ completed_at: completed ? new Date().toISOString() : null }).eq("id", taskId);
   if (completed) await markStarted(examId);
-  refresh(examId);
+  await refresh(examId);
 }
 
 export async function deleteTask(examId: string, taskId: string) {
   const { supabase } = await requireUser();
   await supabase.from("tasks").delete().eq("id", taskId);
-  refresh(examId);
+  await refresh(examId);
 }
 
 // ───────────── Esito ─────────────
@@ -224,12 +228,12 @@ export async function recordOutcome(examId: string, kind: "esame" | "idoneita", 
     .eq("id", examId);
   if (error) return { error: GENERIC };
   if (v.passed) await supabase.from("plans").update({ active: false }).eq("exam_id", examId).eq("active", true);
-  refresh(examId);
+  await refresh(examId);
   return { ok: v.passed ? "Complimenti! Esito registrato." : "Esito registrato. Scegli il prossimo appello come obiettivo." };
 }
 
 export async function undoOutcome(examId: string) {
   const { supabase } = await requireUser();
   await supabase.from("exams").update({ status: "in_corso", grade: null, honors: false, passed_on: null }).eq("id", examId);
-  refresh(examId);
+  await refresh(examId);
 }

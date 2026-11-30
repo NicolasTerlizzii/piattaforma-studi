@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Settings } from "lucide-react";
+import { BarChart3, Settings } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Star } from "@/components/ui/star";
 import { NAV_ITEMS, isActive } from "./nav-items";
@@ -10,7 +10,7 @@ import { NAV_ITEMS, isActive } from "./nav-items";
 /** Barra laterale (desktop ≥ 1024px) con le stesse pillole della barra mobile */
 export function Sidebar() {
   const pathname = usePathname();
-  const items = [...NAV_ITEMS, { href: "/impostazioni", label: "Impostazioni", icon: Settings }];
+  const items = [...NAV_ITEMS, { href: "/statistiche", label: "Statistiche", icon: BarChart3 }, { href: "/impostazioni", label: "Impostazioni", icon: Settings }];
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line px-5 py-8 lg:flex">
       <Link href="/" className="mb-10 flex items-center gap-3 px-2">
