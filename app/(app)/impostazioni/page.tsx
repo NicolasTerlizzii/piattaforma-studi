@@ -37,6 +37,7 @@ export default async function SettingsPage() {
             coefficient: Number(profile.default_coefficient),
             reviewDays: profile.review_days,
             lessonMinutes: profile.default_lesson_minutes,
+            newCardsPerDay: profile.flashcards_new_per_day,
             pomodoro: { work: profile.pomodoro_work, short: profile.pomodoro_short_break, long: profile.pomodoro_long_break, every: profile.pomodoro_long_every },
           }}
         />

@@ -12,6 +12,8 @@ const TABLES = [
   "plan_items",
   "study_sessions",
   "deadlines",
+  "flashcards",
+  "flashcard_reviews",
 ] as const;
 
 /** Copia di tutti i dati dell'utente (la RLS restituisce solo i suoi) */

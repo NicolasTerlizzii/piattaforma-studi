@@ -22,6 +22,7 @@ export type SettingsValues = {
   coefficient: number;
   reviewDays: number;
   lessonMinutes: number;
+  newCardsPerDay: number;
   pomodoro: { work: number; short: number; long: number; every: number };
 };
 
@@ -41,6 +42,7 @@ export function SettingsForm({ initial }: { initial: SettingsValues }) {
       <input type="hidden" name="defaultCoefficient" value={v.coefficient} />
       <input type="hidden" name="reviewDays" value={v.reviewDays} />
       <input type="hidden" name="defaultLessonMinutes" value={v.lessonMinutes} />
+      <input type="hidden" name="flashcardsNewPerDay" value={v.newCardsPerDay} />
       <input type="hidden" name="pomodoroWork" value={v.pomodoro.work} />
       <input type="hidden" name="pomodoroShortBreak" value={v.pomodoro.short} />
       <input type="hidden" name="pomodoroLongBreak" value={v.pomodoro.long} />
@@ -103,6 +105,13 @@ export function SettingsForm({ initial }: { initial: SettingsValues }) {
               <p className="text-xs text-muted">Per le lezioni senza durata</p>
             </div>
             <Stepper label="durata stimata" value={v.lessonMinutes} onChange={(n) => set("lessonMinutes", n)} min={5} max={600} step={5} format={(n) => formatMinutes(n)} />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold">Nuove flashcard</p>
+              <p className="text-xs text-muted">Carte nuove al giorno nel ripasso</p>
+            </div>
+            <Stepper label="nuove flashcard al giorno" value={v.newCardsPerDay} onChange={(n) => set("newCardsPerDay", n)} min={0} max={200} step={5} />
           </div>
         </Card>
 

@@ -210,6 +210,116 @@ export type Database = {
         }
         Relationships: []
       }
+      flashcard_reviews: {
+        Row: {
+          card_id: string
+          id: string
+          interval_days: number
+          rating: number
+          reviewed_at: string
+          user_id: string
+        }
+        Insert: {
+          card_id: string
+          id?: string
+          interval_days?: number
+          rating: number
+          reviewed_at?: string
+          user_id?: string
+        }
+        Update: {
+          card_id?: string
+          id?: string
+          interval_days?: number
+          rating?: number
+          reviewed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flashcard_reviews_card_id_user_id_fkey"
+            columns: ["card_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "flashcards"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      flashcards: {
+        Row: {
+          back: string
+          back_image: string | null
+          created_at: string
+          due_on: string | null
+          ease: number
+          exam_id: string
+          front: string
+          front_image: string | null
+          id: string
+          interval_days: number
+          lapses: number
+          last_reviewed_at: string | null
+          lesson_id: string | null
+          reps: number
+          source: Database["public"]["Enums"]["card_source"]
+          state: Database["public"]["Enums"]["card_state"]
+          user_id: string
+        }
+        Insert: {
+          back: string
+          back_image?: string | null
+          created_at?: string
+          due_on?: string | null
+          ease?: number
+          exam_id: string
+          front: string
+          front_image?: string | null
+          id?: string
+          interval_days?: number
+          lapses?: number
+          last_reviewed_at?: string | null
+          lesson_id?: string | null
+          reps?: number
+          source?: Database["public"]["Enums"]["card_source"]
+          state?: Database["public"]["Enums"]["card_state"]
+          user_id?: string
+        }
+        Update: {
+          back?: string
+          back_image?: string | null
+          created_at?: string
+          due_on?: string | null
+          ease?: number
+          exam_id?: string
+          front?: string
+          front_image?: string | null
+          id?: string
+          interval_days?: number
+          lapses?: number
+          last_reviewed_at?: string | null
+          lesson_id?: string | null
+          reps?: number
+          source?: Database["public"]["Enums"]["card_source"]
+          state?: Database["public"]["Enums"]["card_state"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flashcards_exam_id_user_id_fkey"
+            columns: ["exam_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "exams"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "flashcards_lesson_id_user_id_fkey"
+            columns: ["lesson_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       lessons: {
         Row: {
           completed_at: string | null
@@ -414,6 +524,7 @@ export type Database = {
           default_lesson_minutes: number
           default_speed: number
           display_name: string | null
+          flashcards_new_per_day: number
           id: string
           onboarded: boolean
           pomodoro_long_break: number
@@ -430,6 +541,7 @@ export type Database = {
           default_lesson_minutes?: number
           default_speed?: number
           display_name?: string | null
+          flashcards_new_per_day?: number
           id: string
           onboarded?: boolean
           pomodoro_long_break?: number
@@ -446,6 +558,7 @@ export type Database = {
           default_lesson_minutes?: number
           default_speed?: number
           display_name?: string | null
+          flashcards_new_per_day?: number
           id?: string
           onboarded?: boolean
           pomodoro_long_break?: number
@@ -588,6 +701,8 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
+      card_source: "manuale" | "importata" | "ai"
+      card_state: "nuova" | "in_apprendimento" | "ripasso"
       deadline_category: "tassa" | "isee" | "borsa" | "piano_studi" | "altro"
       exam_kind: "esame" | "idoneita"
       exam_status: "da_iniziare" | "in_corso" | "superato"
@@ -705,6 +820,8 @@ export type Enums<
 export const Constants = {
   public: {
     Enums: {
+      card_source: ["manuale", "importata", "ai"],
+      card_state: ["nuova", "in_apprendimento", "ripasso"],
       deadline_category: ["tassa", "isee", "borsa", "piano_studi", "altro"],
       exam_kind: ["esame", "idoneita"],
       exam_status: ["da_iniziare", "in_corso", "superato"],

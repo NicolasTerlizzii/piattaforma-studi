@@ -22,12 +22,17 @@ export default async function StatsPage() {
   const { supabase } = await requireUser();
   const today = todayInZone(profile.timezone);
 
-  const [sessionsRes, examsRes, lessonsRes, itemsRes] = await Promise.all([
+  const [sessionsRes, examsRes, lessonsRes, itemsRes, reviewsRes] = await Promise.all([
     supabase.from("study_sessions").select("started_at, duration_sec, exam_id, lesson_id").gte("started_at", isoDaysAgo(120)).order("started_at"),
     supabase.from("exams").select("id, name, color, cfu, status, kind, grade, honors, speed, coefficient"),
     supabase.from("lessons").select("id, exam_id, duration_sec, completed_at"),
     supabase.from("plan_items").select("date, minutes, completed_at").gte("date", addDays(today, -6)).lte("date", today),
+    supabase.from("flashcard_reviews").select("reviewed_at, rating").gte("reviewed_at", isoDaysAgo(15)),
   ]);
+  const reviews = reviewsRes.data ?? [];
+  const cardDays = dailyTotals(reviews.map((r) => ({ started_at: r.reviewed_at, duration_sec: 1 })), today, profile.timezone, 14);
+  const cardTotal = cardDays.reduce((a, d) => a + d.sec, 0);
+  const cardGood = reviews.filter((r) => r.rating >= 3).length;
   const sessions = sessionsRes.data ?? [];
   const exams = examsRes.data ?? [];
   const lessons = lessonsRes.data ?? [];
@@ -122,6 +127,16 @@ export default async function StatsPage() {
           ) : (
             <p className="text-sm text-muted">Usa il timer collegato a un esame per vedere qui le ore.</p>
           )}
+        </Card>
+
+        <Card tone="yellow" className="col-span-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <CardTitle>Flashcard</CardTitle>
+            <p className="text-sm font-bold">
+              {cardTotal} carte in 14 giorni{reviews.length ? ` · ${Math.round((cardGood / reviews.length) * 100)}% Bene o Facile` : ""}
+            </p>
+          </div>
+          <MiniBars days={cardDays} today={today} height="h-24" className="mt-4" label="Flashcard ripassate per giorno" format={(n) => `${n} carte`} min={10} />
         </Card>
 
         <Card tone="outline" className="col-span-2">

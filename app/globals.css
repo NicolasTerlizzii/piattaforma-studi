@@ -50,3 +50,19 @@ textarea {
     padding-bottom: 2.5rem;
   }
 }
+
+/* Testo delle flashcard (HTML generato da renderCardText) */
+.card-html p + p,
+.card-html p + ul,
+.card-html ul + p {
+  margin-top: 0.5em;
+}
+.card-html ul {
+  list-style: disc;
+  padding-left: 1.25em;
+}
+.card-html .katex-display {
+  margin: 0.5em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}

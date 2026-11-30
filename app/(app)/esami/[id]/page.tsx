@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { Layers, Pencil } from "lucide-react";
 import { getProfile, requireUser } from "@/lib/auth";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -43,7 +43,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
   const fallback: Tab = isIdoneita ? "esito" : exam.status === "superato" ? "esito" : "lezioni";
   const tab: Tab = tabs.find((t) => t.key === scheda)?.key ?? fallback;
 
-  const [lessonsRes, sessionsRes, tasksRes] = await Promise.all([
+  const [lessonsRes, sessionsRes, tasksRes, cardsRes] = await Promise.all([
     supabase.from("lessons").select("id, title, duration_sec, progress_sec, completed_at").eq("exam_id", id).order("position"),
     supabase
       .from("exam_sessions")
@@ -51,7 +51,9 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
       .eq("exam_id", id)
       .order("date"),
     supabase.from("tasks").select("id, title, duration_min, completed_at").eq("exam_id", id).order("position"),
+    supabase.from("flashcards").select("id", { count: "exact", head: true }).eq("exam_id", id),
   ]);
+  const cardCount = cardsRes.count ?? 0;
   const lessons = lessonsRes.data ?? [];
   const sessions = sessionsRes.data ?? [];
   const tasks = tasksRes.data ?? [];
@@ -72,9 +74,17 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
           .filter(Boolean)
           .join(" · ")}
         action={
-          <ButtonLink href={`/esami/${id}/modifica`} variant="outline" className="h-11 w-11 px-0" aria-label="Modifica esame">
-            <Pencil className="size-4" />
-          </ButtonLink>
+          <div className="flex shrink-0 gap-2">
+            {!isIdoneita && (
+              <ButtonLink href={`/flashcard/${id}`} variant="outline" className="h-11 px-4" aria-label={`Flashcard (${cardCount})`}>
+                <Layers className="size-4" />
+                <span className="hidden sm:inline">Flashcard</span> {cardCount}
+              </ButtonLink>
+            )}
+            <ButtonLink href={`/esami/${id}/modifica`} variant="outline" className="h-11 w-11 px-0" aria-label="Modifica esame">
+              <Pencil className="size-4" />
+            </ButtonLink>
+          </div>
         }
       />
 

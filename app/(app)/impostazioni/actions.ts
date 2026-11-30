@@ -12,6 +12,7 @@ function refresh() {
   revalidatePath("/impostazioni");
   revalidatePath("/pianificatore");
   revalidatePath("/timer");
+  revalidatePath("/flashcard");
   revalidatePath("/");
 }
 
@@ -20,6 +21,8 @@ export async function updateSettings(_: FormState, f: FormData): Promise<FormSta
   if (!parsed.ok) return { error: parsed.error };
   const lessonMinutes = Number(f.get("defaultLessonMinutes"));
   if (!Number.isInteger(lessonMinutes) || lessonMinutes < 5 || lessonMinutes > 600) return { error: "La durata stimata deve essere tra 5 e 600 minuti." };
+  const newCards = Number(f.get("flashcardsNewPerDay"));
+  if (!Number.isInteger(newCards) || newCards < 0 || newCards > 500) return { error: "Le nuove flashcard al giorno devono essere tra 0 e 500." };
   const v = parsed.value;
   const { supabase, userId } = await requireUser();
   const { error: aErr } = await supabase.from("availability").upsert(v.availability.map((minutes, weekday) => ({ user_id: userId, weekday, minutes })));
@@ -36,6 +39,7 @@ export async function updateSettings(_: FormState, f: FormData): Promise<FormSta
       pomodoro_long_break: v.pomodoroLongBreak,
       pomodoro_long_every: v.pomodoroLongEvery,
       default_lesson_minutes: lessonMinutes,
+      flashcards_new_per_day: newCards,
     })
     .eq("id", userId);
   if (aErr || pErr) return { error: "Non sono riuscito a salvare. Riprova." };
