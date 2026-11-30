@@ -6,11 +6,11 @@ import { ProgressTrack } from "@/components/ui/progress-track";
 import { cn } from "@/lib/cn";
 import { NEON_BG, isNeonColor } from "@/lib/colors";
 import { careerSummary, formatDecimal } from "@/lib/core/career";
-import { formatShortDate, isoDaysAgo, todayInZone } from "@/lib/core/dates";
-import { addDays, weekdayIndex } from "@/lib/core/planner";
-import { WEEKDAYS_SHORT } from "@/lib/core/settings";
+import { isoDaysAgo, todayInZone } from "@/lib/core/dates";
+import { addDays } from "@/lib/core/planner";
 import { dailyTotals, realCoefficient, studyStreak } from "@/lib/core/stats";
 import { formatDuration, formatMinutes } from "@/lib/core/time";
+import { MiniBars } from "@/components/ui/mini-bars";
 import { ApplyCoefficient } from "./apply-button";
 
 export const metadata: Metadata = { title: "Statistiche" };
@@ -33,7 +33,6 @@ export default async function StatsPage() {
   const lessons = lessonsRes.data ?? [];
 
   const days = dailyTotals(sessions, today, profile.timezone, 14);
-  const maxSec = Math.max(3600, ...days.map((d) => d.sec));
   const streak = studyStreak(sessions, today, profile.timezone);
   const week = days.slice(-7).reduce((a, d) => a + d.sec, 0);
   const prevWeek = days.slice(0, 7).reduce((a, d) => a + d.sec, 0);
@@ -69,34 +68,7 @@ export default async function StatsPage() {
             <CardTitle>Ultimi 14 giorni</CardTitle>
             <p className="text-sm font-bold">{formatDuration(days.reduce((a, d) => a + d.sec, 0))}</p>
           </div>
-          <div className="mt-5 flex h-40 items-end gap-0.5 border-b border-black/30" role="img" aria-label="Ore di studio per giorno negli ultimi 14 giorni">
-            {days.map((d) => (
-              <div key={d.date} className="group relative flex h-full flex-1 items-end justify-center" title={`${formatShortDate(d.date)}: ${formatDuration(d.sec)}`}>
-                <div className={cn("w-full max-w-7 rounded-t-[4px] bg-black", d.date === today && "bg-black/60")} style={{ height: d.sec ? `max(4px, ${(d.sec / maxSec) * 100}%)` : 0 }} />
-                <span className="pointer-events-none absolute -top-7 hidden whitespace-nowrap rounded-full bg-black px-2 py-0.5 text-[10px] font-bold text-white group-hover:block">
-                  {formatDuration(d.sec)}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-1.5 flex gap-0.5 text-center text-[10px] font-semibold opacity-70">
-            {days.map((d) => (
-              <span key={d.date} className="flex-1">
-                {WEEKDAYS_SHORT[weekdayIndex(d.date)].slice(0, 1)}
-              </span>
-            ))}
-          </div>
-          <table className="sr-only">
-            <caption>Studio per giorno</caption>
-            <tbody>
-              {days.map((d) => (
-                <tr key={d.date}>
-                  <th>{d.date}</th>
-                  <td>{formatDuration(d.sec)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <MiniBars days={days} today={today} height="h-40" className="mt-5" label="Ore di studio per giorno negli ultimi 14 giorni" />
         </Card>
 
         <Card tone="pink" className="flex flex-col">

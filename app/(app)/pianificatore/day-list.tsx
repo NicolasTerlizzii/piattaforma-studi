@@ -24,34 +24,52 @@ export type DayItem = {
   color: string;
 };
 
-export function DayList({ items, canComplete, compact }: { items: DayItem[]; canComplete: boolean; compact?: boolean }) {
+export function DayList({
+  items,
+  canComplete,
+  compact,
+  onNeon,
+}: {
+  items: DayItem[];
+  canComplete: boolean;
+  compact?: boolean;
+  /** righe compatte nere, per stare su una scheda colorata (Home) */
+  onNeon?: boolean;
+}) {
   if (!items.length) return <p className={cn("text-sm text-muted", !compact && "rounded-[var(--radius-card)] border border-line p-5")}>Niente in programma.</p>;
   return (
-    <ul className="space-y-2">
+    <ul className={onNeon ? "space-y-1.5" : "space-y-2"}>
       {items.map((it) => (
-        <Row key={it.id} item={it} canComplete={canComplete} />
+        <Row key={it.id} item={it} canComplete={canComplete} onNeon={onNeon} />
       ))}
     </ul>
   );
 }
 
-function Row({ item, canComplete }: { item: DayItem; canComplete: boolean }) {
+function Row({ item, canComplete, onNeon }: { item: DayItem; canComplete: boolean; onNeon?: boolean }) {
   const [pending, start] = useTransition();
   const partial = item.kind === "lezione" && item.startSec !== null && item.endSec !== null && item.durationSec !== null && (item.startSec > 0 || item.endSec < item.durationSec);
   const timerHref = `/timer?esame=${item.examId ?? ""}${item.lessonId ? `&lezione=${item.lessonId}` : ""}&attivita=${item.id}`;
   return (
-    <li className={cn("flex items-center gap-3 rounded-3xl border border-line p-3 pl-4", item.done && "opacity-55", pending && "opacity-60")}>
-      <span className={cn("h-10 w-1.5 shrink-0 rounded-full", isNeonColor(item.color) ? NEON_BG[item.color] : "bg-white")} aria-hidden />
+    <li
+      className={cn(
+        "flex items-center gap-3",
+        onNeon ? "rounded-2xl border border-black/15 py-2 pl-3 pr-2" : "rounded-3xl border border-line p-3 pl-4",
+        item.done && "opacity-55",
+        pending && "opacity-60",
+      )}
+    >
+      {!onNeon && <span className={cn("h-10 w-1.5 shrink-0 rounded-full", isNeonColor(item.color) ? NEON_BG[item.color] : "bg-white")} aria-hidden />}
       <div className="min-w-0 flex-1">
         <p className={cn("truncate text-sm font-semibold", item.done && "line-through")}>{item.title}</p>
-        <p className="truncate text-xs text-muted">
+        <p className={cn("truncate text-xs", onNeon ? "opacity-70" : "text-muted")}>
           {item.examName} · {formatMinutes(item.minutes)}
           {partial ? ` · video ${formatClock(item.startSec!)}–${formatClock(item.endSec!)}` : ""}
           {item.kind === "attivita" ? " · attività" : ""}
         </p>
       </div>
       {!item.done && item.kind !== "ripasso" && (
-        <Link href={timerHref} aria-label={`Avvia il timer per ${item.title}`} className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black hover:bg-white/85">
+        <Link href={timerHref} aria-label={`Avvia il timer per ${item.title}`} className={cn("grid size-9 shrink-0 place-items-center rounded-full", onNeon ? "bg-black text-white hover:bg-black/80" : "bg-white text-black hover:bg-white/85")}>
           <Play className="size-4 fill-current" />
         </Link>
       )}
@@ -63,7 +81,16 @@ function Row({ item, canComplete }: { item: DayItem; canComplete: boolean }) {
           aria-label={`Segna "${item.title}" come ${item.done ? "da fare" : "fatta"}`}
           disabled={pending}
           onClick={() => start(() => setPlanItemDone(item.id, !item.done))}
-          className={cn("grid size-9 shrink-0 place-items-center rounded-full border", item.done ? "border-neon-green bg-neon-green text-black" : "border-line hover:bg-surface-2")}
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-full border",
+            onNeon
+              ? item.done
+                ? "border-black bg-black text-white"
+                : "border-black/40 hover:bg-black/10"
+              : item.done
+                ? "border-neon-green bg-neon-green text-black"
+                : "border-line hover:bg-surface-2",
+          )}
         >
           <Check className="size-4" />
         </button>
