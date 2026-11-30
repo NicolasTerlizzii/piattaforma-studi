@@ -22,10 +22,13 @@ describe("parseLessonList", () => {
       { title: "Serie numeriche", durationSec: 7200 },
     ]);
   });
-  it("segnala le righe senza durata con il numero di riga", () => {
+  it("accetta righe con il solo titolo e segnala le durate non valide", () => {
     const { lessons, errors } = parseLessonList("Lezione 1 1:00:00\nSolo titolo\nLezione 3 0:00");
-    expect(lessons).toHaveLength(1);
-    expect(errors.map((e) => e.line)).toEqual([2, 3]);
+    expect(lessons).toEqual([
+      { title: "Lezione 1", durationSec: 3600 },
+      { title: "Solo titolo", durationSec: null },
+    ]);
+    expect(errors.map((e) => e.line)).toEqual([3]);
   });
   it("usa un titolo di ripiego se la riga è solo una durata", () => {
     expect(parseLessonList("1:15:00").lessons[0].title).toBe("Lezione 1");
@@ -43,6 +46,19 @@ describe("avanzamento", () => {
     expect(p.remainingSec).toBe(3600);
     expect(p.ratio).toBeCloseTo(0.6);
     expect(p.completedCount).toBe(1);
+  });
+  it("senza durate l'avanzamento è sul numero di lezioni", () => {
+    const p = examProgress([
+      { duration_sec: null, progress_sec: 0, completed_at: "2026-11-30T10:00:00Z" },
+      { duration_sec: null, progress_sec: 0, completed_at: null },
+      { duration_sec: 1800, progress_sec: 0, completed_at: null },
+      { duration_sec: null, progress_sec: 0, completed_at: null },
+    ]);
+    expect(p.byCount).toBe(true);
+    expect(p.ratio).toBe(0.25);
+    expect(p.missingDuration).toBe(3);
+    expect(p.missingDurationOpen).toBe(2);
+    expect(p.remainingSec).toBe(1800);
   });
   it("lezioni vuote → 0", () => {
     expect(examProgress([]).ratio).toBe(0);

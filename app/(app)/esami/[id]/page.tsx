@@ -85,15 +85,19 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
             <p className="mt-1 text-4xl font-extrabold">{Math.round(progress.ratio * 100)}%</p>
             <ProgressTrack value={progress.ratio} label="Lezioni viste" onNeon={tone !== "outline"} className="mt-3" />
             <p className="mt-2 text-xs font-semibold opacity-70">
-              {progress.completedCount}/{lessons.length} lezioni · {formatDuration(progress.watchedSec)} su {formatDuration(progress.totalSec)}
+              {progress.completedCount}/{lessons.length} lezioni
+              {!progress.byCount && progress.totalSec > 0 && ` · ${formatDuration(progress.watchedSec)} su ${formatDuration(progress.totalSec)}`}
             </p>
           </Card>
           <Card tone="outline">
             <p className="text-sm font-bold">Studio rimanente</p>
-            <p className="mt-1 text-3xl font-extrabold">{formatMinutes(remainingStudy)}</p>
+            <p className="mt-1 text-3xl font-extrabold">
+              {progress.missingDurationOpen > 0 && remainingStudy === 0 ? "—" : formatMinutes(remainingStudy)}
+            </p>
             <p className="text-xs text-muted">
-              video a {fmtX(exam.speed)} × {fmtX(exam.coefficient)}
-              {openTaskMin > 0 && " + attività"}
+              {progress.missingDurationOpen > 0
+                ? `${progress.missingDurationOpen} lezioni senza durata: aggiungila con la ✏️`
+                : `video a ${fmtX(exam.speed)} × ${fmtX(exam.coefficient)}${openTaskMin > 0 ? " + attività" : ""}`}
             </p>
           </Card>
           <Card tone="outline">

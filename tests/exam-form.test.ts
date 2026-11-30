@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseExamForm, parseOutcomeForm, parseProgress, parseSessionForm, parseTaskForm } from "@/lib/core/exam-form";
+import { parseExamForm, parseLessonDetails, parseLessonForm, parseOutcomeForm, parseProgress, parseSessionForm, parseTaskForm } from "@/lib/core/exam-form";
 
 const fd = (o: Record<string, string>) => {
   const f = new FormData();
@@ -39,6 +39,16 @@ describe("moduli esami", () => {
     expect(parseOutcomeForm(fd({ date: "2027-01-20", grade: "17" }), "esame").ok).toBe(false);
     expect(parseOutcomeForm(fd({ date: "2027-01-20" }), "idoneita")).toMatchObject({ ok: true, value: { passed: true, grade: null } });
     expect(parseOutcomeForm(fd({ date: "2027-01-20", result: "non_superato" }), "esame")).toMatchObject({ ok: true, value: { passed: false } });
+  });
+  it("lezione: durata facoltativa", () => {
+    expect(parseLessonForm(fd({ title: "Il mercato" }))).toMatchObject({ ok: true, value: { durationSec: null } });
+    expect(parseLessonForm(fd({ title: "Il mercato", duration: "45m" }))).toMatchObject({ ok: true, value: { durationSec: 2700 } });
+    expect(parseLessonForm(fd({ title: "Il mercato", duration: "xx" })).ok).toBe(false);
+  });
+  it("dettagli lezione: il minuto richiede la durata", () => {
+    expect(parseLessonDetails(fd({ duration: "45m", progress: "20" }))).toMatchObject({ ok: true, value: { durationSec: 2700, progressSec: 1200 } });
+    expect(parseLessonDetails(fd({ progress: "20" })).ok).toBe(false);
+    expect(parseLessonDetails(fd({ duration: "" }))).toMatchObject({ ok: true, value: { durationSec: null, progressSec: 0 } });
   });
   it("minuto raggiunto", () => {
     expect(parseProgress("40", 3600)).toBe(2400);

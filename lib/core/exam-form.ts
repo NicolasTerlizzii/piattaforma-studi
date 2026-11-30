@@ -49,12 +49,31 @@ export function parseExamForm(f: FormData): Result<ExamInput> {
   return { ok: true, value: { name, code, cfu, year, semester, kind, optional: bool(f, "optional"), color, speed, coefficient } };
 }
 
-export function parseLessonForm(f: FormData): Result<{ title: string; durationSec: number }> {
+function optionalDuration(raw: string): Result<number | null> {
+  if (!raw) return { ok: true, value: null };
+  const sec = parseDuration(raw);
+  if (!sec || sec > 86400) return { ok: false, error: "Durata non valida (es. 1:32:10 o 45m)." };
+  return { ok: true, value: sec };
+}
+
+export function parseLessonForm(f: FormData): Result<{ title: string; durationSec: number | null }> {
   const title = str(f, "title");
-  const durationSec = parseDuration(str(f, "duration"));
   if (!title || title.length > 300) return { ok: false, error: "Inserisci il titolo della lezione." };
-  if (!durationSec || durationSec > 86400) return { ok: false, error: "Durata non valida (es. 1:32:10 o 45m)." };
-  return { ok: true, value: { title, durationSec } };
+  const d = optionalDuration(str(f, "duration"));
+  if (!d.ok) return d;
+  return { ok: true, value: { title, durationSec: d.value } };
+}
+
+/** Modifica di una lezione: durata (facoltativa) e minuto raggiunto (facoltativo, richiede la durata) */
+export function parseLessonDetails(f: FormData): Result<{ durationSec: number | null; progressSec: number }> {
+  const d = optionalDuration(str(f, "duration"));
+  if (!d.ok) return d;
+  const rawProgress = str(f, "progress");
+  if (!rawProgress) return { ok: true, value: { durationSec: d.value, progressSec: 0 } };
+  if (d.value === null) return { ok: false, error: "Inserisci prima la durata della lezione." };
+  const p = parseProgress(rawProgress, d.value);
+  if (p === null) return { ok: false, error: "Minuto non valido (es. 40 o 0:40:00)." };
+  return { ok: true, value: { durationSec: d.value, progressSec: p } };
 }
 
 export type SessionInput = {

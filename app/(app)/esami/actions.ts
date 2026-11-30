@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
   parseExamForm,
+  parseLessonDetails,
   parseLessonForm,
   parseOutcomeForm,
-  parseProgress,
   parseSessionForm,
   parseTaskForm,
 } from "@/lib/core/exam-form";
@@ -111,21 +111,25 @@ export async function setLessonCompleted(examId: string, lessonId: string, compl
   refresh(examId);
 }
 
-export async function setLessonProgress(examId: string, lessonId: string, _: FormState, f: FormData): Promise<FormState> {
+/** Durata e minuto raggiunto di una lezione (entrambi facoltativi) */
+export async function setLessonDetails(examId: string, lessonId: string, _: FormState, f: FormData): Promise<FormState> {
+  const parsed = parseLessonDetails(f);
+  if (!parsed.ok) return { error: parsed.error };
+  const { durationSec, progressSec } = parsed.value;
+  const done = durationSec !== null && progressSec >= durationSec;
   const { supabase } = await requireUser();
-  const { data: lesson } = await supabase.from("lessons").select("duration_sec").eq("id", lessonId).single();
-  if (!lesson) return { error: GENERIC };
-  const sec = parseProgress(String(f.get("progress") ?? ""), lesson.duration_sec);
-  if (sec === null) return { error: "Scrivi il minuto (es. 40 o 0:40:00)." };
-  const done = sec >= lesson.duration_sec;
   const { error } = await supabase
     .from("lessons")
-    .update({ progress_sec: sec, completed_at: done ? new Date().toISOString() : null })
+    .update({
+      duration_sec: durationSec,
+      progress_sec: progressSec,
+      ...(done ? { completed_at: new Date().toISOString() } : {}),
+    })
     .eq("id", lessonId);
   if (error) return { error: GENERIC };
-  if (sec > 0) await markStarted(examId);
+  if (progressSec > 0) await markStarted(examId);
   refresh(examId);
-  return { ok: done ? "Lezione completata." : "Minuto salvato." };
+  return { ok: done ? "Lezione completata." : "Salvato." };
 }
 
 export async function deleteLesson(examId: string, lessonId: string) {

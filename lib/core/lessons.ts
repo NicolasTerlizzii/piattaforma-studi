@@ -1,10 +1,10 @@
 import { parseDuration } from "./time";
 
-export type ParsedLesson = { title: string; durationSec: number };
+export type ParsedLesson = { title: string; durationSec: number | null };
 export type ParseError = { line: number; text: string; reason: string };
 
 /**
- * Converte un elenco incollato in lezioni: una riga per lezione, durata in fondo.
+ * Converte un elenco incollato in lezioni: una riga per lezione, durata in fondo (facoltativa).
  * Esempi validi:
  *   "Lezione 1 - Introduzione 1:32:10"
  *   "Lezione 2 – Limiti (45:20)"
@@ -22,7 +22,12 @@ export function parseLessonList(text: string): { lessons: ParsedLesson[]; errors
     if (!line) return;
     const match = DURATION_AT_END.exec(line);
     if (!match) {
-      errors.push({ line: i + 1, text: line, reason: "Durata non trovata in fondo alla riga" });
+      // Solo titolo: la durata si potrà aggiungere dopo
+      if (line.length > 300) {
+        errors.push({ line: i + 1, text: line, reason: "Titolo troppo lungo (max 300 caratteri)" });
+        return;
+      }
+      lessons.push({ title: line, durationSec: null });
       return;
     }
     const durationSec = parseDuration(match[1].replace(/\s+/g, " "));
@@ -41,22 +46,35 @@ export function parseLessonList(text: string): { lessons: ParsedLesson[]; errors
   return { lessons, errors };
 }
 
-export type LessonProgress = { duration_sec: number; progress_sec: number; completed_at: string | null };
+export type LessonProgress = { duration_sec: number | null; progress_sec: number; completed_at: string | null };
 
-/** Secondi visti: tutta la durata se completata, altrimenti il minuto raggiunto */
+/** Secondi visti: tutta la durata se completata, altrimenti il minuto raggiunto (0 se la durata non è nota) */
 export function watchedSec(l: LessonProgress): number {
+  if (l.duration_sec === null) return 0;
   return l.completed_at ? l.duration_sec : Math.min(l.progress_sec, l.duration_sec);
 }
 
+/**
+ * Avanzamento di un esame. Se tutte le lezioni hanno la durata il rapporto è sul tempo,
+ * altrimenti sul numero di lezioni viste (`byCount`).
+ */
 export function examProgress(lessons: LessonProgress[]) {
-  const totalSec = lessons.reduce((a, l) => a + l.duration_sec, 0);
-  const watched = lessons.reduce((a, l) => a + watchedSec(l), 0);
+  const known = lessons.filter((l) => l.duration_sec !== null);
+  const totalSec = known.reduce((a, l) => a + (l.duration_sec ?? 0), 0);
+  const watched = known.reduce((a, l) => a + watchedSec(l), 0);
+  const completedCount = lessons.filter((l) => l.completed_at).length;
+  const missingDuration = lessons.length - known.length;
+  const byCount = missingDuration > 0;
   return {
     totalSec,
     watchedSec: watched,
     remainingSec: totalSec - watched,
-    ratio: totalSec ? watched / totalSec : 0,
-    completedCount: lessons.filter((l) => l.completed_at).length,
+    ratio: byCount ? (lessons.length ? completedCount / lessons.length : 0) : totalSec ? watched / totalSec : 0,
+    completedCount,
+    missingDuration,
+    /** lezioni ancora da vedere senza durata */
+    missingDurationOpen: lessons.filter((l) => l.duration_sec === null && !l.completed_at).length,
+    byCount,
   };
 }
 
