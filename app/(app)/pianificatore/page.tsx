@@ -15,6 +15,8 @@ import { formatMinutes } from "@/lib/core/time";
 import { AddPlanForm, PlanCard, RecalculateButton } from "./plan-cards";
 import { DayList, type DayItem } from "./day-list";
 import { EventList, type CalendarEventRow } from "./event-list";
+import { CalendarToggle } from "@/components/ui/calendar-toggle";
+import { setPlanDayInCalendar } from "./actions";
 
 export const metadata: Metadata = { title: "Pianificatore" };
 
@@ -41,7 +43,7 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
   const rangeFrom = view === "settimana" || view === "oggi" ? (weekStart < from ? weekStart : from) : from;
   const rangeTo = view === "oggi" ? addDays(weekStart, 6) : to;
 
-  const [itemsRes, examsRes, sessionsRes, eventsRes] = await Promise.all([
+  const [itemsRes, examsRes, sessionsRes, eventsRes, calDaysRes] = await Promise.all([
     supabase
       .from("plan_items")
       .select("id, date, kind, minutes, start_sec, end_sec, start_time, completed_at, position, lesson_id, task_id, lessons(title, duration_sec), tasks(title), plans(exam_id, exams(name, color))")
@@ -64,7 +66,9 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
       .lte("date", rangeTo)
       .order("date")
       .order("start_time", { nullsFirst: true }),
+    supabase.from("calendar_plan_days").select("date").gte("date", rangeFrom).lte("date", rangeTo),
   ]);
+  const calDays = new Set((calDaysRes.data ?? []).map((d) => d.date));
   const eventsByDate = new Map<string, CalendarEventRow[]>();
   for (const ev of eventsRes.data ?? []) eventsByDate.set(ev.date, [...(eventsByDate.get(ev.date) ?? []), { ...ev, exam: ev.exams?.name ?? null }]);
 
@@ -175,12 +179,17 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
 
             {view === "oggi" && (
               <section aria-label={`Attività del ${formatShortDate(day)}`}>
-                <div className="mb-3 flex items-baseline justify-between">
-                  <h2 className="text-xl font-bold">{day === today ? "Oggi" : formatShortDate(day)}</h2>
-                  {dayTotal > 0 && (
-                    <p className="text-sm text-muted">
-                      {formatMinutes(dayDone)} su {formatMinutes(dayTotal)}
-                    </p>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold">{day === today ? "Oggi" : formatShortDate(day)}</h2>
+                    {dayTotal > 0 && (
+                      <p className="text-sm text-muted">
+                        {formatMinutes(dayDone)} su {formatMinutes(dayTotal)}
+                      </p>
+                    )}
+                  </div>
+                  {dayItems.length > 0 && day >= today && (
+                    <CalendarToggle on={calDays.has(day)} label={`studio del ${formatShortDate(day)}`} onChange={setPlanDayInCalendar.bind(null, day)} />
                   )}
                 </div>
                 {examDays.has(day) && <Card tone="yellow" className="mb-3 font-bold">🎓 Appello: {examDays.get(day)}</Card>}
@@ -193,10 +202,15 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
               <div className="space-y-5">
                 {Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map((d) => (
                   <section key={d}>
-                    <h2 className={cn("mb-2 text-sm font-bold", d === today ? "text-neon-pink" : "text-muted")}>
-                      {WEEKDAYS_SHORT[weekdayIndex(d)]} {formatShortDate(d)}
-                      {examDays.has(d) ? ` · 🎓 ${examDays.get(d)}` : ""}
-                    </h2>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h2 className={cn("text-sm font-bold", d === today ? "text-neon-pink" : "text-muted")}>
+                        {WEEKDAYS_SHORT[weekdayIndex(d)]} {formatShortDate(d)}
+                        {examDays.has(d) ? ` · 🎓 ${examDays.get(d)}` : ""}
+                      </h2>
+                      {(byDate.get(d) ?? []).length > 0 && d >= today && (
+                        <CalendarToggle compact on={calDays.has(d)} label={`studio del ${formatShortDate(d)}`} onChange={setPlanDayInCalendar.bind(null, d)} />
+                      )}
+                    </div>
                     <EventList events={eventsByDate.get(d) ?? []} />
                     <DayList items={byDate.get(d) ?? []} canComplete={d <= today} compact canPostpone={d === today} />
                   </section>

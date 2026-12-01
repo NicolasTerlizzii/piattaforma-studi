@@ -65,3 +65,10 @@ export async function setAttachment(id: string, path: string | null) {
   revalidatePath(`/amministrazione/${id}`);
   return {};
 }
+
+/** Mette o toglie una scadenza dal calendario in abbonamento */
+export async function setDeadlineInCalendar(id: string, on: boolean) {
+  const { supabase } = await requireUser();
+  await supabase.from("deadlines").update({ in_calendar: on }).eq("id", id);
+  refresh();
+}

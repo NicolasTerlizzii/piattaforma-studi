@@ -214,16 +214,10 @@ export function buildCalendar(input: {
     lines.push("END:VEVENT");
   }
 
-  // Promemoria automatico il giorno prima dell'appello (obiettivo, o il primo di un esame nel piano)
+  // Promemoria automatico il giorno prima di ogni appello messo in calendario
   if (input.reminder?.enabled) {
-    const chosen = new Map<string, IcsSession>();
-    for (const s of [...input.sessions].sort((a, b) => a.date.localeCompare(b.date))) {
-      const prev = chosen.get(s.exam);
-      if (s.is_target) chosen.set(s.exam, s);
-      else if (!prev && s.in_plan) chosen.set(s.exam, s);
-    }
     const time = input.reminder.time.slice(0, 5);
-    for (const s of chosen.values()) {
+    for (const s of input.sessions) {
       const date = addDays(s.date, -1);
       const start = toUtc(date, time);
       lines.push(

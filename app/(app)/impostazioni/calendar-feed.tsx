@@ -24,7 +24,8 @@ export function CalendarFeed({ token, host }: { token: string | null; host: stri
       <div>
         <CardTitle>Calendario Apple</CardTitle>
         <p className="mt-1 text-sm text-muted">
-          Appelli (con aula e avvisi il giorno prima e un&apos;ora prima), piano di studio e scadenze nel Calendario di iPhone e Mac. Si aggiorna da solo.
+          Nel Calendario di iPhone e Mac finisce solo quello che scegli tu: tocca 📅 su un appello, una scadenza o un giorno del piano. Gli eventi e i promemoria
+          chiesti all&apos;assistente ci vanno sempre. Si aggiorna da solo.
         </p>
       </div>
 

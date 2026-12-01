@@ -61,6 +61,24 @@ export async function confirmAssistantProposal(p: Proposal): Promise<{ ok?: stri
     for (const path of ["/", "/pianificatore"]) revalidatePath(path);
     return done();
   }
+  if (p.kind === "in_calendario") {
+    const on = Boolean(p.on);
+    if (p.target === "giorno") {
+      if (!ISO.test(p.date)) return { error: "Data non valida." };
+      const { userId } = await requireUser();
+      const { error } = on
+        ? await supabase.from("calendar_plan_days").upsert({ user_id: userId, date: p.date })
+        : await supabase.from("calendar_plan_days").delete().eq("date", p.date);
+      if (error) return { error: "Non sono riuscito a salvare." };
+    } else {
+      if (!p.refId || !UUID.test(p.refId)) return { error: "Elemento non valido." };
+      const table = p.target === "appello" ? "exam_sessions" : "deadlines";
+      const { error } = await supabase.from(table).update({ in_calendar: on }).eq("id", p.refId);
+      if (error) return { error: "Non sono riuscito a salvare." };
+    }
+    for (const path of ["/", "/pianificatore", "/amministrazione", "/esami"]) revalidatePath(path);
+    return done();
+  }
   if (p.kind === "elimina_evento") {
     if (!UUID.test(p.eventId)) return { error: "Evento non valido." };
     const { error } = await supabase.from("calendar_events").delete().eq("id", p.eventId);

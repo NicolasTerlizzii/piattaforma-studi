@@ -47,7 +47,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
     supabase.from("lessons").select("id, title, duration_sec, progress_sec, completed_at").eq("exam_id", id).order("position"),
     supabase
       .from("exam_sessions")
-      .select("id, date, registration_deadline, is_target, outcome, location, start_time")
+      .select("id, date, registration_deadline, is_target, in_calendar, outcome, location, start_time")
       .eq("exam_id", id)
       .order("date"),
     supabase.from("tasks").select("id, title, duration_min, completed_at").eq("exam_id", id).order("position"),

@@ -63,7 +63,16 @@ export type Proposal =
       examName: string | null;
     }
   | { kind: "appello"; id: string; examId: string; examName: string; date: string; startTime: string | null; location: string | null }
-  | { kind: "elimina_evento"; id: string; eventId: string; title: string; date: string };
+  | { kind: "elimina_evento"; id: string; eventId: string; title: string; date: string }
+  | {
+      kind: "in_calendario";
+      id: string;
+      target: "appello" | "scadenza" | "giorno";
+      refId: string | null;
+      label: string;
+      date: string;
+      on: boolean;
+    };
 
 /** "2026-12-03" → "mer 3 dic" */
 export function shortDate(iso: string): string {
@@ -102,5 +111,7 @@ export function proposalSummary(p: Proposal): string {
       return `Aggiungere l'appello di ${p.examName} ${shortDate(p.date)}${p.startTime ? ` alle ${p.startTime}` : ""}${p.location ? ` (${p.location})` : ""}`;
     case "elimina_evento":
       return `Eliminare "${p.title}" del ${shortDate(p.date)}`;
+    case "in_calendario":
+      return `${p.on ? "Mettere in calendario" : "Togliere dal calendario"} ${p.label}`;
   }
 }

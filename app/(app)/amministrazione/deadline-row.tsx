@@ -7,7 +7,8 @@ import { cn } from "@/lib/cn";
 import { createClient } from "@/lib/supabase/client";
 import { CATEGORY_LABEL, formatEuro, type DeadlineCategory, type DeadlineLevel } from "@/lib/core/deadlines";
 import { formatShortDate, relativeDays } from "@/lib/core/dates";
-import { setAttachment, setDeadlineCompleted } from "./actions";
+import { setAttachment, setDeadlineCompleted, setDeadlineInCalendar } from "./actions";
+import { CalendarToggle } from "@/components/ui/calendar-toggle";
 
 export type DeadlineRowData = {
   id: string;
@@ -19,6 +20,7 @@ export type DeadlineRowData = {
   attachment_path: string | null;
   payment_url: string | null;
   note: string | null;
+  in_calendar: boolean;
   level: DeadlineLevel;
   days: number;
 };
@@ -88,6 +90,7 @@ export function DeadlineRow({ d, userId }: { d: DeadlineRowData; userId: string 
                 <Paperclip className="size-3.5" /> Allega ricevuta
               </button>
             )}
+            {!done && <CalendarToggle on={d.in_calendar} label={d.title} onChange={(next) => setDeadlineInCalendar(d.id, next)} />}
             <Link href={`/amministrazione/${d.id}`} aria-label={`Modifica ${d.title}`} className="grid size-8 place-items-center rounded-full border border-line hover:bg-surface-2">
               <Pencil className="size-3.5" />
             </Link>

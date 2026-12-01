@@ -651,6 +651,40 @@ export async function buildAssistantTools(emit: Emit) {
     },
   });
 
+  const proponiInCalendario = betaZodTool({
+    name: "proponi_in_calendario",
+    description:
+      "Propone di mettere (o togliere) nel Calendario Apple collegato un appello, una scadenza o un giorno del piano di studio. Di default il calendario contiene solo ciò che l'utente sceglie.",
+    inputSchema: z.object({
+      tipo: z.enum(["appello", "scadenza", "giorno"]),
+      data: z.string().describe("AAAA-MM-GG: data dell'appello, della scadenza o del giorno del piano"),
+      esame: esame.optional().describe("Per tipo appello: l'esame"),
+      titolo_scadenza: z.string().optional().describe("Per tipo scadenza: titolo anche parziale"),
+      metti: z.boolean().default(true).describe("true = metti in calendario, false = togli"),
+    }),
+    run: async ({ tipo, data, esame: q, titolo_scadenza, metti }) => {
+      if (!ISO.test(data)) return json({ errore: "Data non valida." });
+      if (tipo === "giorno") {
+        emit.proposal({ kind: "in_calendario", id: newId(), target: "giorno", refId: null, label: `lo studio del ${data}`, date: data, on: metti });
+        return PENDING;
+      }
+      if (tipo === "appello") {
+        if (!q) return json({ errore: "Indica l'esame." });
+        const f = findExam(q);
+        if ("message" in f) return f.message;
+        const { data: s } = await supabase.from("exam_sessions").select("id, date, location").eq("exam_id", f.exam.id).eq("date", data).maybeSingle();
+        if (!s) return json({ errore: "Nessun appello in quella data: usa lo strumento appelli." });
+        emit.proposal({ kind: "in_calendario", id: newId(), target: "appello", refId: s.id, label: `l'appello di ${f.exam.name} del ${data}`, date: data, on: metti });
+        return PENDING;
+      }
+      const { data: ds } = await supabase.from("deadlines").select("id, title, due_date").eq("due_date", data);
+      const d = (ds ?? []).find((x) => !titolo_scadenza || x.title.toLowerCase().includes(titolo_scadenza.toLowerCase())) ?? null;
+      if (!d) return json({ errore: "Nessuna scadenza in quella data: usa lo strumento scadenze." });
+      emit.proposal({ kind: "in_calendario", id: newId(), target: "scadenza", refId: d.id, label: `la scadenza "${d.title}"`, date: data, on: metti });
+      return PENDING;
+    },
+  });
+
   return {
     today,
     profile,
@@ -675,6 +709,7 @@ export async function buildAssistantTools(emit: Emit) {
       proponiEvento,
       proponiAppelloNuovo,
       proponiEliminaEvento,
+      proponiInCalendario,
     ],
   };
 }

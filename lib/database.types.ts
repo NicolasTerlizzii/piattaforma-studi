@@ -16,6 +16,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      calendar_plan_days: {
+        Row: { date: string; user_id: string }
+        Insert: { date: string; user_id?: string }
+        Update: { date?: string; user_id?: string }
+        Relationships: []
+      }
       calendar_events: {
         Row: {
           alarm_minutes: number | null
@@ -194,6 +200,7 @@ export type Database = {
       }
       deadlines: {
         Row: {
+          in_calendar: boolean
           amount: number | null
           attachment_path: string | null
           category: Database["public"]["Enums"]["deadline_category"]
@@ -207,6 +214,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          in_calendar?: boolean
           amount?: number | null
           attachment_path?: string | null
           category?: Database["public"]["Enums"]["deadline_category"]
@@ -220,6 +228,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          in_calendar?: boolean
           amount?: number | null
           attachment_path?: string | null
           category?: Database["public"]["Enums"]["deadline_category"]
@@ -236,6 +245,7 @@ export type Database = {
       }
       exam_sessions: {
         Row: {
+          in_calendar: boolean
           created_at: string
           date: string
           exam_id: string
@@ -249,6 +259,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          in_calendar?: boolean
           created_at?: string
           date: string
           exam_id: string
@@ -262,6 +273,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          in_calendar?: boolean
           created_at?: string
           date?: string
           exam_id?: string

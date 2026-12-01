@@ -24,7 +24,7 @@ export default async function AdminPage() {
 
   const { data } = await supabase
     .from("deadlines")
-    .select("id, title, category, amount, due_date, completed_on, attachment_path, payment_url, note")
+    .select("id, title, category, amount, due_date, completed_on, attachment_path, payment_url, note, in_calendar")
     .order("due_date");
 
   const rows: DeadlineRowData[] = (data ?? []).map((d) => ({

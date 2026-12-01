@@ -59,6 +59,10 @@ export function Assistant({ configured }: { configured: boolean }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- lettura una tantum di localStorage dopo l'idratazione
     setMessages(load());
     loaded.current = true;
+    // su telefono l'assistente si apre dalla barra in basso
+    const openFromNav = () => setOpen(true);
+    window.addEventListener("apri-assistente", openFromNav);
+    return () => window.removeEventListener("apri-assistente", openFromNav);
   }, []);
   useEffect(() => {
     if (!loaded.current) return;
@@ -157,7 +161,7 @@ export function Assistant({ configured }: { configured: boolean }) {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Apri l'assistente"
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 grid size-14 place-items-center rounded-full bg-neon-pink text-black shadow-lg shadow-black/50 transition-transform hover:scale-105 lg:bottom-6 lg:right-6"
+          className="fixed bottom-6 right-6 z-40 hidden size-14 place-items-center rounded-full bg-neon-pink text-black shadow-lg shadow-black/50 transition-transform hover:scale-105 lg:grid"
         >
           <Star className="size-8" points={8} inner={0.18} />
         </button>

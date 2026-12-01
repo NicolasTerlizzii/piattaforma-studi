@@ -115,13 +115,11 @@ describe("buildCalendar: orari, eventi e promemoria", () => {
     expect(ev("evento-e2")).toContain("TRIGGER:PT540M");
     expect(ev("evento-e2")).toContain("SUMMARY:🔔 Stampa la ricevuta");
   });
-  it("promemoria automatico: appello obiettivo, o il primo degli esami nel piano", () => {
+  it("promemoria automatico il giorno prima di ogni appello in calendario", () => {
     expect(ev("promemoria-appello-s1")).toContain("DTSTART:20270127T190000Z");
     expect(ev("promemoria-appello-s1")).toContain("Prepara lo zaino: documento e libretto");
     expect(ev("promemoria-appello-s1")).toContain("Aula: Aula Mendel");
-    expect(text).not.toContain("promemoria-appello-s2"); // l'obiettivo è s1
-    expect(text).toContain("promemoria-appello-s3");
-    expect(text).not.toContain("promemoria-appello-s4"); // esame non nel piano e senza obiettivo
+    for (const id of ["s2", "s3", "s4"]) expect(text).toContain(`promemoria-appello-${id}`);
   });
   it("promemoria disattivati", () => {
     const off = buildCalendar({ ...base, plan: [], sessions: [{ id: "s1", date: "2027-01-28", start_time: null, location: null, exam: "X", is_target: true }], deadlines: [], reminder: { enabled: false, time: "20:00", text: "x" } });

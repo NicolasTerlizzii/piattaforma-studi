@@ -7,7 +7,8 @@ import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { daysBetween, formatShortDate, relativeDays } from "@/lib/core/dates";
-import { addSession, deleteSession, setTargetSession } from "../actions";
+import { addSession, deleteSession, setSessionInCalendar, setTargetSession } from "../actions";
+import { CalendarToggle } from "@/components/ui/calendar-toggle";
 import { FormMessage } from "./form-message";
 
 export type SessionRowData = {
@@ -15,6 +16,7 @@ export type SessionRowData = {
   date: string;
   registration_deadline: string | null;
   is_target: boolean;
+  in_calendar: boolean;
   outcome: "superato" | "non_superato" | "ritirato" | null;
   location: string | null;
   start_time: string | null;
@@ -106,6 +108,15 @@ function SessionRow({ examId, session: s, today }: { examId: string; session: Se
           </p>
         )}
       </div>
+      {!past && !s.outcome && (
+        <CalendarToggle
+          compact
+          onNeon={s.is_target}
+          on={s.in_calendar}
+          label={`appello del ${s.date}`}
+          onChange={(next) => setSessionInCalendar(examId, s.id, next)}
+        />
+      )}
       {!s.is_target && !past && !s.outcome && (
         <Button variant="outline" className="h-9 px-3 text-xs" disabled={pending} onClick={() => start(() => setTargetSession(examId, s.id))}>
           <StarIcon className="size-3.5" /> Obiettivo

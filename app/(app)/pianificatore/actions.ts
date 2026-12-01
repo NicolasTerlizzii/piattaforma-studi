@@ -133,3 +133,12 @@ export async function deleteCalendarEvent(id: string) {
   await supabase.from("calendar_events").delete().eq("id", id);
   refresh();
 }
+
+/** Mette o toglie un giorno del piano dal calendario in abbonamento */
+export async function setPlanDayInCalendar(date: string, on: boolean) {
+  if (!ISO.test(date)) return;
+  const { supabase, userId } = await requireUser();
+  if (on) await supabase.from("calendar_plan_days").upsert({ user_id: userId, date });
+  else await supabase.from("calendar_plan_days").delete().eq("date", date);
+  refresh();
+}

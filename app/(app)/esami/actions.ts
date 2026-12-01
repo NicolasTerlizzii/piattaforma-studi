@@ -237,3 +237,11 @@ export async function undoOutcome(examId: string) {
   await supabase.from("exams").update({ status: "in_corso", grade: null, honors: false, passed_on: null }).eq("id", examId);
   await refresh(examId);
 }
+
+/** Mette o toglie un appello dal calendario in abbonamento */
+export async function setSessionInCalendar(examId: string, sessionId: string, on: boolean) {
+  const { supabase } = await requireUser();
+  await supabase.from("exam_sessions").update({ in_calendar: on }).eq("id", sessionId);
+  revalidatePath(`/esami/${examId}`);
+  revalidatePath("/pianificatore");
+}

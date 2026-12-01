@@ -3,31 +3,39 @@ import { todayInZone } from "@/lib/core/dates";
 import { buildCalendar } from "@/lib/core/ics";
 import { addDays } from "@/lib/core/planner";
 
-/** Download a mano del calendario (copia ferma). Per l'aggiornamento automatico c'è /calendario/<token>.ics */
+/**
+ * Download a mano del calendario (copia ferma), con le stesse scelte 📅 del calendario in abbonamento.
+ * Per l'aggiornamento automatico c'è /calendario/<token>.ics
+ */
 export async function GET() {
   const { supabase } = await requireUser();
   const profile = await getProfile();
   const today = todayInZone(profile.timezone);
 
-  const [itemsRes, sessionsRes, deadlinesRes, eventsRes, plansRes] = await Promise.all([
+  const [itemsRes, sessionsRes, deadlinesRes, eventsRes, calDaysRes] = await Promise.all([
     supabase
       .from("plan_items")
       .select("date, kind, minutes, position, start_time, lessons(title), tasks(title), plans(exams(name))")
       .gte("date", addDays(today, -14))
       .order("date")
       .order("position"),
-    supabase.from("exam_sessions").select("id, exam_id, date, start_time, location, is_target, exams(name)").gte("date", addDays(today, -30)).is("outcome", null),
-    supabase.from("deadlines").select("id, title, due_date, amount, note").is("completed_on", null),
+    supabase
+      .from("exam_sessions")
+      .select("id, exam_id, date, start_time, location, is_target, exams(name)")
+      .eq("in_calendar", true)
+      .gte("date", addDays(today, -30))
+      .is("outcome", null),
+    supabase.from("deadlines").select("id, title, due_date, amount, note").eq("in_calendar", true).is("completed_on", null),
     supabase.from("calendar_events").select("id, kind, title, date, start_time, end_time, note, alarm_minutes, exams(name)").gte("date", addDays(today, -30)),
-    supabase.from("plans").select("exam_id").eq("active", true),
+    supabase.from("calendar_plan_days").select("date"),
   ]);
-  const inPlan = new Set((plansRes.data ?? []).map((p) => p.exam_id));
+  const calDays = new Set((calDaysRes.data ?? []).map((d) => d.date));
 
   const body = buildCalendar({
     name: "Piattaforma Studi",
     timeZone: profile.timezone,
     now: new Date(),
-    plan: (itemsRes.data ?? []).map((i) => ({
+    plan: (itemsRes.data ?? []).filter((i) => calDays.has(i.date)).map((i) => ({
       date: i.date,
       kind: i.kind,
       minutes: i.minutes,
@@ -43,7 +51,6 @@ export async function GET() {
       location: s.location,
       exam: s.exams?.name ?? "",
       is_target: s.is_target,
-      in_plan: inPlan.has(s.exam_id),
     })),
     deadlines: (deadlinesRes.data ?? []).map((d) => ({ ...d, amount: d.amount === null ? null : Number(d.amount) })),
     events: (eventsRes.data ?? []).map((e) => ({ ...e, exam: e.exams?.name ?? null })),
