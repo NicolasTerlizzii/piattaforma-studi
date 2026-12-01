@@ -16,6 +16,101 @@ export type Database = {
   }
   public: {
     Tables: {
+      calendar_events: {
+        Row: {
+          alarm_minutes: number | null
+          created_at: string
+          created_by: string
+          date: string
+          end_time: string | null
+          exam_id: string | null
+          id: string
+          kind: Database["public"]["Enums"]["event_kind"]
+          note: string | null
+          start_time: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          alarm_minutes?: number | null
+          created_at?: string
+          created_by?: string
+          date: string
+          end_time?: string | null
+          exam_id?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["event_kind"]
+          note?: string | null
+          start_time?: string | null
+          title: string
+          user_id?: string
+        }
+        Update: {
+          alarm_minutes?: number | null
+          created_at?: string
+          created_by?: string
+          date?: string
+          end_time?: string | null
+          exam_id?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["event_kind"]
+          note?: string | null
+          start_time?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_events_exam_id_user_id_fkey"
+            columns: ["exam_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "exams"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      plan_pins: {
+        Row: {
+          created_at: string
+          id: string
+          lesson_id: string | null
+          pinned_on: string
+          task_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lesson_id?: string | null
+          pinned_on: string
+          task_id?: string | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lesson_id?: string | null
+          pinned_on?: string
+          task_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_pins_lesson_id_user_id_fkey"
+            columns: ["lesson_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "plan_pins_task_id_user_id_fkey"
+            columns: ["task_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       assistant_usage: {
         Row: {
           cache_read_tokens: number
@@ -51,16 +146,19 @@ export type Database = {
       }
       availability: {
         Row: {
+          start_time: string
           minutes: number
           user_id: string
           weekday: number
         }
         Insert: {
+          start_time?: string
           minutes?: number
           user_id?: string
           weekday: number
         }
         Update: {
+          start_time?: string
           minutes?: number
           user_id?: string
           weekday?: number
@@ -69,6 +167,7 @@ export type Database = {
       }
       availability_exceptions: {
         Row: {
+          start_time: string | null
           date: string
           id: string
           minutes: number
@@ -76,6 +175,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          start_time?: string | null
           date: string
           id?: string
           minutes?: number
@@ -83,6 +183,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          start_time?: string | null
           date?: string
           id?: string
           minutes?: number
@@ -431,6 +532,7 @@ export type Database = {
       }
       plan_items: {
         Row: {
+          start_time: string | null
           completed_at: string | null
           date: string
           end_sec: number | null
@@ -445,6 +547,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          start_time?: string | null
           completed_at?: string | null
           date: string
           end_sec?: number | null
@@ -459,6 +562,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          start_time?: string | null
           completed_at?: string | null
           date?: string
           end_sec?: number | null
@@ -552,6 +656,9 @@ export type Database = {
       }
       profiles: {
         Row: {
+          exam_reminder_time: string
+          exam_reminder_text: string
+          exam_reminder_enabled: boolean
           calendar_token: string | null
           created_at: string
           default_coefficient: number
@@ -570,6 +677,9 @@ export type Database = {
           total_cfu: number
         }
         Insert: {
+          exam_reminder_time?: string
+          exam_reminder_text?: string
+          exam_reminder_enabled?: boolean
           calendar_token?: string | null
           created_at?: string
           default_coefficient?: number
@@ -588,6 +698,9 @@ export type Database = {
           total_cfu?: number
         }
         Update: {
+          exam_reminder_time?: string
+          exam_reminder_text?: string
+          exam_reminder_enabled?: boolean
           calendar_token?: string | null
           created_at?: string
           default_coefficient?: number
@@ -739,6 +852,7 @@ export type Database = {
     Enums: {
       card_source: "manuale" | "importata" | "ai"
       card_state: "nuova" | "in_apprendimento" | "ripasso"
+      event_kind: "studio" | "promemoria" | "impegno"
       deadline_category: "tassa" | "isee" | "borsa" | "piano_studi" | "altro"
       exam_kind: "esame" | "idoneita"
       exam_status: "da_iniziare" | "in_corso" | "superato"
@@ -858,6 +972,7 @@ export const Constants = {
     Enums: {
       card_source: ["manuale", "importata", "ai"],
       card_state: ["nuova", "in_apprendimento", "ripasso"],
+      event_kind: ["studio", "promemoria", "impegno"],
       deadline_category: ["tassa", "isee", "borsa", "piano_studi", "altro"],
       exam_kind: ["esame", "idoneita"],
       exam_status: ["da_iniziare", "in_corso", "superato"],

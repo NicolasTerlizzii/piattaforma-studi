@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { buildCalendar, type IcsDeadline, type IcsPlanItem, type IcsSession } from "@/lib/core/ics";
+import { buildCalendar, type IcsDeadline, type IcsEvent, type IcsPlanItem, type IcsReminder, type IcsSession } from "@/lib/core/ics";
 
 /**
  * Calendario in abbonamento (Apple/Google Calendar): /calendario/<token>.ics
@@ -8,7 +8,7 @@ import { buildCalendar, type IcsDeadline, type IcsPlanItem, type IcsSession } fr
  */
 const TOKEN_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.ics$/i;
 
-type Feed = { timezone: string; plan: IcsPlanItem[]; sessions: IcsSession[]; deadlines: IcsDeadline[] };
+type Feed = { timezone: string; plan: IcsPlanItem[]; sessions: IcsSession[]; deadlines: IcsDeadline[]; events?: IcsEvent[]; reminder?: IcsReminder };
 
 const notFound = () => new Response("Calendario non trovato", { status: 404, headers: { "Cache-Control": "no-store" } });
 
@@ -35,6 +35,8 @@ export async function GET(_: Request, { params }: RouteContext<"/calendario/[fil
     plan: feed.plan,
     sessions: feed.sessions,
     deadlines: feed.deadlines.map((d) => ({ ...d, amount: d.amount === null ? null : Number(d.amount) })),
+    events: feed.events ?? [],
+    reminder: feed.reminder ?? null,
   });
   return new Response(body, {
     headers: {

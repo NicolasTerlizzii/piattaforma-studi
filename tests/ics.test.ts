@@ -74,3 +74,57 @@ describe("buildCalendar", () => {
     for (const l of ics.split("\r\n")) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75);
   });
 });
+
+describe("buildCalendar: orari, eventi e promemoria", () => {
+  const ics = buildCalendar({
+    ...base,
+    plan: [
+      { date: "2026-12-02", kind: "lezione", minutes: 60, title: "Lezione 3", exam: "Marketing", position: 0, start_time: "15:00:00" },
+      { date: "2026-12-02", kind: "lezione", minutes: 30, title: "Lezione 4", exam: "Marketing", position: 1, start_time: "16:00:00" },
+    ],
+    sessions: [
+      { id: "s1", date: "2027-01-28", start_time: "09:30:00", location: "Aula Mendel", exam: "Economia politica", is_target: true },
+      { id: "s2", date: "2027-02-20", start_time: null, location: null, exam: "Economia politica", is_target: false, in_plan: true },
+      { id: "s3", date: "2027-01-15", start_time: null, location: null, exam: "Marketing", in_plan: true },
+      { id: "s4", date: "2027-01-10", start_time: null, location: null, exam: "Diritto", in_plan: false },
+    ],
+    deadlines: [],
+    events: [
+      { id: "e1", kind: "studio", title: "Sessione extra Statistica", date: "2026-12-05", start_time: "10:00:00", end_time: "12:00:00", note: null, alarm_minutes: 30, exam: "Statistica" },
+      { id: "e2", kind: "promemoria", title: "Stampa la ricevuta", date: "2026-12-04", start_time: null, end_time: null, note: "pagoPA", alarm_minutes: 0, exam: null },
+    ],
+    reminder: { enabled: true, time: "20:00:00", text: "Prepara lo zaino: documento e libretto" },
+  });
+  const text = unfold(ics);
+  const ev = (uid: string) => text.split("BEGIN:VEVENT").find((e) => e.includes(uid))!;
+
+  it("piano con orari: un evento per attività, in UTC", () => {
+    expect(ev("piano-2026-12-02-0")).toContain("DTSTART:20261202T140000Z");
+    expect(ev("piano-2026-12-02-0")).toContain("DTEND:20261202T150000Z");
+    expect(ev("piano-2026-12-02-1")).toContain("SUMMARY:📚 Marketing · Lezione 4");
+    expect(text).not.toContain("UID:piano-2026-12-02@");
+  });
+  it("evento con orario e avviso", () => {
+    expect(ev("evento-e1")).toContain("DTSTART:20261205T090000Z");
+    expect(ev("evento-e1")).toContain("DTEND:20261205T110000Z");
+    expect(ev("evento-e1")).toContain("TRIGGER:-PT30M");
+    expect(ev("evento-e1")).toContain("Esame: Statistica");
+  });
+  it("promemoria di tutto il giorno: avviso alle 9", () => {
+    expect(ev("evento-e2")).toContain("DTSTART;VALUE=DATE:20261204");
+    expect(ev("evento-e2")).toContain("TRIGGER:PT540M");
+    expect(ev("evento-e2")).toContain("SUMMARY:🔔 Stampa la ricevuta");
+  });
+  it("promemoria automatico: appello obiettivo, o il primo degli esami nel piano", () => {
+    expect(ev("promemoria-appello-s1")).toContain("DTSTART:20270127T190000Z");
+    expect(ev("promemoria-appello-s1")).toContain("Prepara lo zaino: documento e libretto");
+    expect(ev("promemoria-appello-s1")).toContain("Aula: Aula Mendel");
+    expect(text).not.toContain("promemoria-appello-s2"); // l'obiettivo è s1
+    expect(text).toContain("promemoria-appello-s3");
+    expect(text).not.toContain("promemoria-appello-s4"); // esame non nel piano e senza obiettivo
+  });
+  it("promemoria disattivati", () => {
+    const off = buildCalendar({ ...base, plan: [], sessions: [{ id: "s1", date: "2027-01-28", start_time: null, location: null, exam: "X", is_target: true }], deadlines: [], reminder: { enabled: false, time: "20:00", text: "x" } });
+    expect(off).not.toContain("promemoria-appello");
+  });
+});

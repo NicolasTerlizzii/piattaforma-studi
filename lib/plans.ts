@@ -1,7 +1,7 @@
 import "server-only";
 import { getProfile, requireUser } from "@/lib/auth";
 import { todayInZone } from "@/lib/core/dates";
-import { buildUnits, capacityFor, planSchedule, type Feasibility, type PlanExam } from "@/lib/core/planner";
+import { buildUnits, capacityFor, planSchedule, startTimeFor, type Feasibility, type PlanExam } from "@/lib/core/planner";
 
 export type PlanInfo = {
   planId: string;
@@ -38,14 +38,16 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
       .from("plans")
       .select("id, exam_id, target_session_id, review_days, share_pct, last_recalculated_on, exams(name, color, speed, coefficient, status)")
       .eq("active", true),
-    supabase.from("availability").select("weekday, minutes"),
-    supabase.from("availability_exceptions").select("date, minutes").gte("date", today),
+    supabase.from("availability").select("weekday, minutes, start_time"),
+    supabase.from("availability_exceptions").select("date, minutes, start_time").gte("date", today),
   ]);
   const plans = plansRes.data ?? [];
   if (!plans.length) return { plans: [], recalculated: false };
 
   const examIds = plans.map((p) => p.exam_id);
-  const [sessionsRes, lessonsRes, tasksRes, doneTodayRes] = await Promise.all([
+  // rinvii: quelli passati o di lezioni/attività già fatte non servono più
+  await supabase.from("plan_pins").delete().lt("pinned_on", today);
+  const [sessionsRes, lessonsRes, tasksRes, doneTodayRes, pinsRes] = await Promise.all([
     supabase
       .from("exam_sessions")
       .select("id, exam_id, date, is_target, location, start_time")
@@ -56,13 +58,20 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
     supabase.from("lessons").select("id, exam_id, duration_sec, progress_sec, completed_at, position").in("exam_id", examIds).order("position"),
     supabase.from("tasks").select("id, exam_id, duration_min, completed_at, position").in("exam_id", examIds).order("position"),
     supabase.from("plan_items").select("minutes").eq("date", today).not("completed_at", "is", null),
+    supabase.from("plan_pins").select("lesson_id, task_id, pinned_on"),
   ]);
+  const pinByLesson = new Map((pinsRes.data ?? []).filter((p) => p.lesson_id).map((p) => [p.lesson_id!, p.pinned_on]));
+  const pinByTask = new Map((pinsRes.data ?? []).filter((p) => p.task_id).map((p) => [p.task_id!, p.pinned_on]));
   const sessions = sessionsRes.data ?? [];
   const lessons = lessonsRes.data ?? [];
   const tasks = tasksRes.data ?? [];
 
   const weekly = Array.from({ length: 7 }, (_, i) => availRes.data?.find((a) => a.weekday === i)?.minutes ?? 0);
   const capacity = capacityFor(weekly, new Map((excRes.data ?? []).map((e) => [e.date, e.minutes])));
+  const startTime = startTimeFor(
+    Array.from({ length: 7 }, (_, i) => availRes.data?.find((a) => a.weekday === i)?.start_time ?? "15:00"),
+    new Map((excRes.data ?? []).filter((e) => e.start_time).map((e) => [e.date, e.start_time!])),
+  );
   const usedToday = (doneTodayRes.data ?? []).reduce((a, i) => a + i.minutes, 0);
 
   const infos: PlanInfo[] = [];
@@ -100,11 +109,11 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
         Number(exam.speed),
         Number(exam.coefficient),
         profile.default_lesson_minutes,
-      ),
+      ).map((u) => ({ ...u, notBefore: (u.kind === "lezione" ? pinByLesson.get(u.lessonId) : pinByTask.get(u.taskId)) ?? undefined })),
     });
   }
 
-  const { items, feasibility } = planSchedule({ today, capacity, usedToday, exams: inputs });
+  const { items, feasibility } = planSchedule({ today, capacity, startTime, usedToday, exams: inputs });
   for (const info of infos) info.feasibility = feasibility.find((f) => f.planId === info.planId) ?? null;
 
   const stale = force || plans.some((p) => p.last_recalculated_on !== today);
@@ -123,6 +132,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
           start_sec: it.startSec,
           end_sec: it.endSec,
           position: it.position,
+          start_time: it.startTime,
         })),
       );
     }

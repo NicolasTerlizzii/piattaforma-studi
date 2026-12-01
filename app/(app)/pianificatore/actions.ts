@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getProfile, requireUser } from "@/lib/auth";
 import { invalidatePlans, syncPlans } from "@/lib/plans";
+import { todayInZone } from "@/lib/core/dates";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -89,4 +90,46 @@ export async function setPlanItemDone(itemId: string, done: boolean) {
   if (item.kind !== "ripasso") await invalidatePlans();
   refresh();
   if (item.plans?.exam_id) revalidatePath(`/esami/${item.plans.exam_id}`);
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const ID = /^[0-9a-f-]{36}$/i;
+
+/** Rinvia una lezione o un'attività: non verrà pianificata prima di `date`, e quel giorno avrà la precedenza */
+export async function postponeTo(target: { lessonId?: string | null; taskId?: string | null }, date: string): Promise<{ error?: string }> {
+  if (!ISO.test(date)) return { error: "Data non valida." };
+  const lessonId = target.lessonId && ID.test(target.lessonId) ? target.lessonId : null;
+  const taskId = !lessonId && target.taskId && ID.test(target.taskId) ? target.taskId : null;
+  if (!lessonId && !taskId) return { error: "Niente da spostare." };
+  const profile = await getProfile();
+  const today = todayInZone(profile.timezone);
+  if (date <= today) return { error: "Scegli un giorno da domani in poi." };
+  const { supabase } = await requireUser();
+  // sostituisce un eventuale rinvio precedente della stessa lezione/attività
+  if (lessonId) await supabase.from("plan_pins").delete().eq("lesson_id", lessonId);
+  else await supabase.from("plan_pins").delete().eq("task_id", taskId!);
+  const { error } = await supabase.from("plan_pins").insert({ lesson_id: lessonId, task_id: taskId, pinned_on: date });
+  if (error) return { error: "Non sono riuscito a spostarla." };
+  await syncPlans(true);
+  refresh();
+  return {};
+}
+
+/** "Sposta a domani" dal pianificatore, partendo da un'attività del piano */
+export async function postponePlanItem(itemId: string): Promise<{ error?: string }> {
+  if (!ID.test(itemId)) return { error: "Attività non valida." };
+  const { supabase } = await requireUser();
+  const { data: item } = await supabase.from("plan_items").select("lesson_id, task_id, date").eq("id", itemId).single();
+  if (!item) return { error: "Attività non trovata." };
+  if (!item.lesson_id && !item.task_id) return { error: "Il ripasso non si può spostare: segna il giorno come libero dalle Impostazioni." };
+  const next = new Date(`${item.date}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return postponeTo({ lessonId: item.lesson_id, taskId: item.task_id }, next.toISOString().slice(0, 10));
+}
+
+export async function deleteCalendarEvent(id: string) {
+  if (!ID.test(id)) return;
+  const { supabase } = await requireUser();
+  await supabase.from("calendar_events").delete().eq("id", id);
+  refresh();
 }

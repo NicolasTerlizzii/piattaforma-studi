@@ -12,12 +12,15 @@ import { updateSettings } from "./actions";
 
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
 const COEFFICIENTS = [1, 1.25, 1.5, 2, 2.5];
+export const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 const fmtX = (n: number) => `${String(n).replace(".", ",")}x`;
 
 export type SettingsValues = {
   displayName: string;
   totalCfu: number;
   availability: number[];
+  /** orario d'inizio per giorno, "HH:MM" */
+  startTimes: string[];
   speed: number;
   coefficient: number;
   reviewDays: number;
@@ -37,6 +40,9 @@ export function SettingsForm({ initial }: { initial: SettingsValues }) {
       <input type="hidden" name="totalCfu" value={v.totalCfu} />
       {v.availability.map((m, i) => (
         <input key={i} type="hidden" name={`availability_${i}`} value={m} />
+      ))}
+      {v.startTimes.map((t, i) => (
+        <input key={`s${i}`} type="hidden" name={`start_${i}`} value={t} />
       ))}
       <input type="hidden" name="defaultSpeed" value={v.speed} />
       <input type="hidden" name="defaultCoefficient" value={v.coefficient} />
@@ -66,8 +72,27 @@ export function SettingsForm({ initial }: { initial: SettingsValues }) {
             <span className="text-sm font-bold">{formatMinutes(weekly)}/sett.</span>
           </div>
           {WEEKDAYS.map((day, i) => (
-            <div key={day} className="flex items-center justify-between px-5 py-2.5">
-              <span className="text-sm font-semibold">{day}</span>
+            <div key={day} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="w-20 text-sm font-semibold">{day}</span>
+                {v.availability[i] > 0 && (
+                  <label className="flex items-center gap-1 text-xs text-muted">
+                    dalle
+                    <select
+                      aria-label={`Ora d'inizio di ${day}`}
+                      value={v.startTimes[i]}
+                      onChange={(e) => set("startTimes", v.startTimes.map((t, j) => (j === i ? e.target.value : t)))}
+                      className="h-8 rounded-full border border-line bg-surface px-2 text-xs font-bold text-white"
+                    >
+                      {HALF_HOURS.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
               <Stepper
                 label={`ore di ${day}`}
                 value={v.availability[i]}

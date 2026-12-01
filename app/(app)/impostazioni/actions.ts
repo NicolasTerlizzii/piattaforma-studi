@@ -25,7 +25,11 @@ export async function updateSettings(_: FormState, f: FormData): Promise<FormSta
   if (!Number.isInteger(newCards) || newCards < 0 || newCards > 500) return { error: "Le nuove flashcard al giorno devono essere tra 0 e 500." };
   const v = parsed.value;
   const { supabase, userId } = await requireUser();
-  const { error: aErr } = await supabase.from("availability").upsert(v.availability.map((minutes, weekday) => ({ user_id: userId, weekday, minutes })));
+  const starts = Array.from({ length: 7 }, (_, i) => String(f.get(`start_${i}`) ?? "15:00"));
+  if (starts.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return { error: "Orario d'inizio non valido." };
+  const { error: aErr } = await supabase
+    .from("availability")
+    .upsert(v.availability.map((minutes, weekday) => ({ user_id: userId, weekday, minutes, start_time: starts[weekday] })));
   const { error: pErr } = await supabase
     .from("profiles")
     .update({
@@ -52,10 +56,12 @@ export async function addException(_: FormState, f: FormData): Promise<FormState
   const date = String(f.get("date") ?? "");
   const minutes = Math.round(Number(String(f.get("hours") ?? "0").replace(",", ".")) * 60);
   const note = String(f.get("note") ?? "").trim().slice(0, 200) || null;
+  const startRaw = String(f.get("start_time") ?? "").trim();
+  if (startRaw && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startRaw)) return { error: "Orario non valido." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Scegli una data." };
   if (!Number.isFinite(minutes) || minutes < 0 || minutes > 1440) return { error: "Le ore devono essere tra 0 e 24." };
   const { supabase, userId } = await requireUser();
-  const { error } = await supabase.from("availability_exceptions").upsert({ user_id: userId, date, minutes, note }, { onConflict: "user_id,date" });
+  const { error } = await supabase.from("availability_exceptions").upsert({ user_id: userId, date, minutes, note, start_time: startRaw || null }, { onConflict: "user_id,date" });
   if (error) return { error: "Non sono riuscito a salvare l'eccezione." };
   await invalidatePlans();
   refresh();
@@ -121,4 +127,20 @@ export async function disableCalendar(): Promise<{ error?: string }> {
   if (error) return { error: "Non sono riuscito a disattivare il calendario." };
   revalidatePath("/impostazioni");
   return {};
+}
+
+export async function updateReminder(_: FormState, f: FormData): Promise<FormState> {
+  const enabled = f.get("enabled") === "on";
+  const time = String(f.get("time") ?? "20:00");
+  const text = String(f.get("text") ?? "").trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: "Orario non valido." };
+  if (!text || text.length > 500) return { error: "Scrivi il testo del promemoria (max 500 caratteri)." };
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ exam_reminder_enabled: enabled, exam_reminder_time: time, exam_reminder_text: text })
+    .eq("id", userId);
+  if (error) return { error: "Non sono riuscito a salvare." };
+  revalidatePath("/impostazioni");
+  return { ok: enabled ? "Promemoria salvato." : "Promemoria disattivato." };
 }

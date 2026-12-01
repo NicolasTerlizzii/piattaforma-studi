@@ -256,17 +256,27 @@ export async function buildAssistantTools(emit: Emit) {
       const { plans } = await syncPlans();
       const { data } = await supabase
         .from("plan_items")
-        .select("date, kind, minutes, completed_at, start_sec, end_sec, lessons(title), tasks(title), plans(exams(name))")
+        .select("date, kind, minutes, completed_at, start_sec, end_sec, start_time, lesson_id, task_id, lessons(title, exam_id), tasks(title), plans(exam_id, exams(name))")
         .gte("date", from)
         .lte("date", to)
         .order("date")
         .order("position");
+      // numero della lezione nell'esame (campo n), utile per spostarla
+      const examIds = [...new Set((data ?? []).map((i) => i.plans?.exam_id).filter((x): x is string => Boolean(x)))];
+      const { data: allLessons } = examIds.length
+        ? await supabase.from("lessons").select("id, exam_id, position").in("exam_id", examIds).order("position")
+        : { data: [] };
+      const lessonN = new Map<string, number>();
+      for (const id of examIds) (allLessons ?? []).filter((l) => l.exam_id === id).forEach((l, idx) => lessonN.set(l.id, idx + 1));
       const days = new Map<string, unknown[]>();
       for (const i of data ?? []) {
         const list = days.get(i.date) ?? [];
         list.push({
+          ora: i.start_time?.slice(0, 5) ?? null,
           esame: i.plans?.exams?.name,
           cosa: i.kind === "ripasso" ? "ripasso" : (i.lessons?.title ?? i.tasks?.title),
+          lezione_n: i.lesson_id ? lessonN.get(i.lesson_id) : undefined,
+          attivita: i.task_id ? i.tasks?.title : undefined,
           minuti: i.minutes,
           video: i.start_sec !== null && i.end_sec !== null ? `${formatClock(i.start_sec)}–${formatClock(i.end_sec)}` : undefined,
           fatto: Boolean(i.completed_at),
@@ -489,6 +499,158 @@ export async function buildAssistantTools(emit: Emit) {
     },
   });
 
+
+  const eventi = betaZodTool({
+    name: "eventi",
+    description: "Eventi del calendario creati nell'app: sessioni di studio extra, promemoria e impegni, con id (serve per eliminarli).",
+    inputSchema: z.object({
+      da: z.string().optional().describe("Data iniziale AAAA-MM-GG (default oggi)"),
+      a: z.string().optional().describe("Data finale AAAA-MM-GG (default tra 30 giorni)"),
+    }),
+    run: async ({ da, a }) => {
+      emit.tool("Guardo il calendario…");
+      const from = da && ISO.test(da) ? da : today;
+      const to = a && ISO.test(a) ? a : addDays(from, 30);
+      const { data } = await supabase
+        .from("calendar_events")
+        .select("id, kind, title, date, start_time, end_time, alarm_minutes, note, exams(name)")
+        .gte("date", from)
+        .lte("date", to)
+        .order("date");
+      return json({
+        eventi: (data ?? []).map((e) => ({
+          id: e.id,
+          tipo: e.kind,
+          titolo: e.title,
+          data: e.date,
+          ora: e.start_time ? `${e.start_time.slice(0, 5)}${e.end_time ? `–${e.end_time.slice(0, 5)}` : ""}` : "tutto il giorno",
+          esame: e.exams?.name ?? undefined,
+          avviso_minuti_prima: e.alarm_minutes ?? undefined,
+          nota: e.note ?? undefined,
+        })),
+      });
+    },
+  });
+
+  const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const ora = z.string().describe("Ora nel formato HH:MM, 24 ore (es. 09:30)");
+
+  const proponiSposta = betaZodTool({
+    name: "proponi_sposta_attivita",
+    description:
+      "Propone di spostare una lezione (numero 'n', vedi strumenti piano o lezioni) o un'attività extra a un altro giorno, da domani in poi. Quel giorno avrà la precedenza e il resto del piano si ricalcola. Per 'oggi salto tutto' usa invece proponi_giorno_libero.",
+    inputSchema: z.object({
+      esame,
+      numero_lezione: z.number().int().min(1).optional(),
+      attivita: z.string().optional().describe("Titolo (anche parziale) dell'attività extra, se non è una lezione"),
+      data: z.string().describe("Nuova data AAAA-MM-GG, da domani in poi"),
+    }),
+    run: async ({ esame: q, numero_lezione, attivita, data }) => {
+      const f = findExam(q);
+      if ("message" in f) return f.message;
+      if (!ISO.test(data) || data <= today) return json({ errore: "La nuova data deve essere da domani in poi." });
+      if (numero_lezione) {
+        const l = (await lessonsOf(f.exam.id)).find((x) => x.n === numero_lezione);
+        if (!l) return json({ errore: "Lezione non trovata: usa lo strumento lezioni o piano per il numero." });
+        if (l.completed_at) return json({ errore: "Questa lezione è già vista." });
+        emit.proposal({ kind: "sposta", id: newId(), examId: f.exam.id, examName: f.exam.name, lessonId: l.id, taskId: null, title: l.title, date: data });
+        return PENDING;
+      }
+      if (attivita) {
+        const { data: tasks } = await supabase.from("tasks").select("id, title").eq("exam_id", f.exam.id).is("completed_at", null);
+        const t = (tasks ?? []).find((x) => x.title.toLowerCase().includes(attivita.toLowerCase()));
+        if (!t) return json({ errore: "Attività non trovata.", attivita_aperte: (tasks ?? []).map((x) => x.title) });
+        emit.proposal({ kind: "sposta", id: newId(), examId: f.exam.id, examName: f.exam.name, lessonId: null, taskId: t.id, title: t.title, date: data });
+        return PENDING;
+      }
+      return json({ errore: "Indica il numero della lezione o il titolo dell'attività." });
+    },
+  });
+
+  const proponiGiornoLibero = betaZodTool({
+    name: "proponi_giorno_libero",
+    description:
+      "Propone di cambiare le ore di studio di un giorno: 0 ore = giorno libero (es. 'oggi salto tutto'), oppure meno ore o un orario d'inizio diverso. Il piano ridistribuisce il resto nei giorni seguenti.",
+    inputSchema: z.object({
+      data: z.string().describe("AAAA-MM-GG"),
+      ore: z.number().min(0).max(24).default(0).describe("Ore disponibili quel giorno (0 = libero)"),
+      dalle: ora.optional().describe("Ora d'inizio dello studio quel giorno, se cambia"),
+    }),
+    run: async ({ data, ore, dalle }) => {
+      if (!ISO.test(data) || data < today) return json({ errore: "Data non valida (da oggi in poi)." });
+      if (dalle && !TIME.test(dalle)) return json({ errore: "Ora non valida, usa HH:MM." });
+      emit.proposal({ kind: "giorno_libero", id: newId(), date: data, minutes: Math.round(ore * 60), startTime: dalle ?? null });
+      return PENDING;
+    },
+  });
+
+  const proponiEvento = betaZodTool({
+    name: "proponi_evento",
+    description:
+      "Propone di aggiungere al calendario dell'utente (sincronizzato con il Calendario Apple) una sessione di studio extra, un promemoria o un impegno. Senza ora = tutto il giorno. avviso_minuti = quanti minuti prima avvisare (per eventi di tutto il giorno l'avviso è riferito alle 9:00).",
+    inputSchema: z.object({
+      tipo: z.enum(["studio", "promemoria", "impegno"]),
+      titolo: z.string().min(1).max(200),
+      data: z.string().describe("AAAA-MM-GG"),
+      ora_inizio: ora.optional(),
+      ora_fine: ora.optional(),
+      esame: esame.optional(),
+      avviso_minuti: z.number().int().min(0).max(20160).optional().describe("Minuti prima dell'evento; ometti per nessun avviso"),
+      nota: z.string().max(1000).optional(),
+    }),
+    run: async ({ tipo, titolo, data, ora_inizio, ora_fine, esame: q, avviso_minuti, nota }) => {
+      if (!ISO.test(data) || data < today) return json({ errore: "Data non valida (da oggi in poi)." });
+      if ((ora_inizio && !TIME.test(ora_inizio)) || (ora_fine && !TIME.test(ora_fine))) return json({ errore: "Ora non valida, usa HH:MM." });
+      if (ora_fine && (!ora_inizio || ora_fine <= ora_inizio)) return json({ errore: "L'ora di fine deve essere dopo l'inizio." });
+      let exam: { id: string; name: string } | null = null;
+      if (q) {
+        const f = findExam(q);
+        if ("message" in f) return f.message;
+        exam = f.exam;
+      }
+      emit.proposal({
+        kind: "evento",
+        id: newId(),
+        eventKind: tipo,
+        title: titolo.trim(),
+        date: data,
+        startTime: ora_inizio ?? null,
+        endTime: ora_fine ?? null,
+        alarmMinutes: avviso_minuti ?? null,
+        note: nota?.trim() || null,
+        examId: exam?.id ?? null,
+        examName: exam?.name ?? null,
+      });
+      return PENDING;
+    },
+  });
+
+  const proponiAppelloNuovo = betaZodTool({
+    name: "proponi_appello",
+    description: "Propone di aggiungere una data d'appello a un esame (compare nel calendario con avvisi).",
+    inputSchema: z.object({ esame, data: z.string().describe("AAAA-MM-GG"), ora: ora.optional(), aula: z.string().max(120).optional() }),
+    run: async ({ esame: q, data, ora: time, aula }) => {
+      const f = findExam(q);
+      if ("message" in f) return f.message;
+      if (!ISO.test(data)) return json({ errore: "Data non valida." });
+      if (time && !TIME.test(time)) return json({ errore: "Ora non valida, usa HH:MM." });
+      emit.proposal({ kind: "appello", id: newId(), examId: f.exam.id, examName: f.exam.name, date: data, startTime: time ?? null, location: aula?.trim() || null });
+      return PENDING;
+    },
+  });
+
+  const proponiEliminaEvento = betaZodTool({
+    name: "proponi_elimina_evento",
+    description: "Propone di eliminare un evento del calendario (usa l'id dallo strumento eventi).",
+    inputSchema: z.object({ evento_id: z.string() }),
+    run: async ({ evento_id }) => {
+      const { data } = await supabase.from("calendar_events").select("id, title, date").eq("id", evento_id).maybeSingle();
+      if (!data) return json({ errore: "Evento non trovato: usa prima lo strumento eventi." });
+      emit.proposal({ kind: "elimina_evento", id: newId(), eventId: data.id, title: data.title, date: data.date });
+      return PENDING;
+    },
+  });
+
   return {
     today,
     profile,
@@ -502,11 +664,17 @@ export async function buildAssistantTools(emit: Emit) {
       scadenze,
       statistiche,
       flashcard,
+      eventi,
       proponiSegnaLezioni,
       proponiDurate,
       proponiAppello,
       proponiPiano,
       proponiFlashcard,
+      proponiSposta,
+      proponiGiornoLibero,
+      proponiEvento,
+      proponiAppelloNuovo,
+      proponiEliminaEvento,
     ],
   };
 }

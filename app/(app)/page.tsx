@@ -58,7 +58,7 @@ export default async function HomePage() {
       .limit(1),
     supabase
       .from("plan_items")
-      .select("id, date, kind, minutes, start_sec, end_sec, completed_at, lesson_id, lessons(title, duration_sec), tasks(title), plans(exam_id, exams(name, color))")
+      .select("id, date, kind, minutes, start_sec, end_sec, start_time, completed_at, lesson_id, lessons(title, duration_sec), tasks(title), plans(exam_id, exams(name, color))")
       .eq("date", today)
       .order("position"),
     supabase
@@ -118,6 +118,7 @@ export default async function HomePage() {
     examId: i.plans?.exam_id ?? null,
     examName: i.plans?.exams?.name ?? "",
     color: i.plans?.exams?.color ?? "yellow",
+    startTime: i.start_time,
   }));
   // prima le cose da fare, poi quelle fatte
   const shown = [...items.filter((i) => !i.done), ...items.filter((i) => i.done)].slice(0, MAX_TODAY);

@@ -4,8 +4,36 @@ import { formatMinutes } from "./time";
 
 /** Calendario iCalendar (RFC 5545): piano di studio, appelli e scadenze */
 
-export type IcsPlanItem = { date: string; kind: string; minutes: number; title: string | null; exam: string };
-export type IcsSession = { id: string; date: string; start_time: string | null; location: string | null; exam: string };
+export type IcsPlanItem = {
+  date: string;
+  kind: string;
+  minutes: number;
+  title: string | null;
+  exam: string;
+  position?: number;
+  start_time?: string | null;
+};
+export type IcsSession = {
+  id: string;
+  date: string;
+  start_time: string | null;
+  location: string | null;
+  exam: string;
+  is_target?: boolean;
+  in_plan?: boolean;
+};
+export type IcsEvent = {
+  id: string;
+  kind: "studio" | "promemoria" | "impegno";
+  title: string;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  note: string | null;
+  alarm_minutes: number | null;
+  exam: string | null;
+};
+export type IcsReminder = { enabled: boolean; time: string; text: string };
 export type IcsDeadline = { id: string; title: string; due_date: string; amount: number | null; note: string | null };
 
 const DOMAIN = "piattaforma-studi";
@@ -74,6 +102,8 @@ export function buildCalendar(input: {
   plan: IcsPlanItem[];
   sessions: IcsSession[];
   deadlines: IcsDeadline[];
+  events?: IcsEvent[];
+  reminder?: IcsReminder | null;
 }): string {
   const stamp = utcStamp(input.now);
   const lines: string[] = [
@@ -89,24 +119,42 @@ export function buildCalendar(input: {
   ];
   const allDay = (date: string) => [`DTSTART;VALUE=DATE:${compactDate(date)}`, `DTEND;VALUE=DATE:${compactDate(addDays(date, 1))}`];
 
-  // Piano: un evento per giorno, senza avvisi
+  const toUtc = (date: string, time: string) => zonedToUtc(date, time.slice(0, 5), input.timeZone);
+  const plusMinutes = (stamp: string, minutes: number) => utcStamp(new Date(Date.parse(stamp.replace(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/, "$1-$2-$3T$4:$5:$6Z")) + minutes * 60_000));
+  const itemLabel = (i: IcsPlanItem) => (i.kind === "ripasso" ? "ripasso" : (i.title ?? "attività"));
+
+  // Piano: un evento con orario per ogni attività; se manca l'orario, un riepilogo di tutto il giorno
   const byDay = new Map<string, IcsPlanItem[]>();
   for (const it of input.plan) byDay.set(it.date, [...(byDay.get(it.date) ?? []), it]);
   for (const [date, items] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
-    const total = items.reduce((a, i) => a + i.minutes, 0);
-    const description = items
-      .map((i) => `• ${i.exam}: ${i.kind === "ripasso" ? "ripasso" : (i.title ?? "attività")} (${formatMinutes(i.minutes)})`)
-      .join("\n");
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:piano-${date}@${DOMAIN}`,
-      `DTSTAMP:${stamp}`,
-      ...allDay(date),
-      `SUMMARY:${escapeText(`📚 Studio ${formatMinutes(total)}`)}`,
-      `DESCRIPTION:${escapeText(description)}`,
-      "TRANSP:TRANSPARENT",
-      "END:VEVENT",
-    );
+    const timed = items.filter((i) => i.start_time);
+    timed.forEach((i, idx) => {
+      const start = toUtc(date, i.start_time!);
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:piano-${date}-${i.position ?? idx}@${DOMAIN}`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${start}`,
+        `DTEND:${plusMinutes(start, i.minutes)}`,
+        `SUMMARY:${escapeText(`📚 ${i.exam} · ${itemLabel(i)}`)}`,
+        `DESCRIPTION:${escapeText(`${formatMinutes(i.minutes)} di studio dal piano`)}`,
+        "END:VEVENT",
+      );
+    });
+    const untimed = items.filter((i) => !i.start_time);
+    if (untimed.length) {
+      const total = untimed.reduce((a, i) => a + i.minutes, 0);
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:piano-${date}@${DOMAIN}`,
+        `DTSTAMP:${stamp}`,
+        ...allDay(date),
+        `SUMMARY:${escapeText(`📚 Studio ${formatMinutes(total)}`)}`,
+        `DESCRIPTION:${escapeText(untimed.map((i) => `• ${i.exam}: ${itemLabel(i)} (${formatMinutes(i.minutes)})`).join("\n"))}`,
+        "TRANSP:TRANSPARENT",
+        "END:VEVENT",
+      );
+    }
   }
 
   // Appelli: avviso il giorno prima alle 18 e 1 ora prima
@@ -142,6 +190,54 @@ export function buildCalendar(input: {
       ...alarm("TRIGGER:PT9H", `Scade oggi: ${d.title}`),
       "END:VEVENT",
     );
+  }
+
+  // Eventi creati nell'app o dall'assistente
+  const ICON = { studio: "📚", promemoria: "🔔", impegno: "📌" } as const;
+  for (const ev of input.events ?? []) {
+    lines.push("BEGIN:VEVENT", `UID:evento-${ev.id}@${DOMAIN}`, `DTSTAMP:${stamp}`);
+    if (ev.start_time) {
+      const start = toUtc(ev.date, ev.start_time);
+      const end = ev.end_time ? toUtc(ev.date, ev.end_time) : plusMinutes(start, ev.kind === "promemoria" ? 15 : 60);
+      lines.push(`DTSTART:${start}`, `DTEND:${end}`);
+    } else {
+      lines.push(...allDay(ev.date));
+    }
+    lines.push(`SUMMARY:${escapeText(`${ICON[ev.kind]} ${ev.title}`)}`);
+    const desc = [ev.exam ? `Esame: ${ev.exam}` : null, ev.note].filter(Boolean).join("\n");
+    if (desc) lines.push(`DESCRIPTION:${escapeText(desc)}`);
+    if (ev.alarm_minutes !== null) {
+      // per gli eventi di tutto il giorno l'avviso è riferito alle 9:00
+      const trigger = ev.start_time ? `TRIGGER:-PT${ev.alarm_minutes}M` : `TRIGGER:PT${Math.max(0, 9 * 60 - ev.alarm_minutes)}M`;
+      lines.push(...alarm(trigger, ev.title));
+    }
+    lines.push("END:VEVENT");
+  }
+
+  // Promemoria automatico il giorno prima dell'appello (obiettivo, o il primo di un esame nel piano)
+  if (input.reminder?.enabled) {
+    const chosen = new Map<string, IcsSession>();
+    for (const s of [...input.sessions].sort((a, b) => a.date.localeCompare(b.date))) {
+      const prev = chosen.get(s.exam);
+      if (s.is_target) chosen.set(s.exam, s);
+      else if (!prev && s.in_plan) chosen.set(s.exam, s);
+    }
+    const time = input.reminder.time.slice(0, 5);
+    for (const s of chosen.values()) {
+      const date = addDays(s.date, -1);
+      const start = toUtc(date, time);
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:promemoria-appello-${s.id}@${DOMAIN}`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${start}`,
+        `DTEND:${plusMinutes(start, 15)}`,
+        `SUMMARY:${escapeText(`🎒 Domani esame di ${s.exam}`)}`,
+        `DESCRIPTION:${escapeText(`${input.reminder.text}${s.location ? `\nAula: ${s.location}` : ""}${s.start_time ? `\nOra: ${s.start_time.slice(0, 5)}` : ""}`)}`,
+        ...alarm("TRIGGER:PT0M", input.reminder.text),
+        "END:VEVENT",
+      );
+    }
   }
 
   lines.push("END:VCALENDAR");

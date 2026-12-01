@@ -14,6 +14,7 @@ import { DAILY_MESSAGE_LIMIT } from "@/lib/assistant/config";
 import { formatDollars, totalCost } from "@/lib/assistant/cost";
 import { startOfDayIso } from "@/lib/flashcards";
 import { Exceptions } from "./exceptions";
+import { ReminderSettings } from "./reminder-settings";
 import { PushManager } from "./push-manager";
 import { SettingsForm } from "./settings-form";
 
@@ -25,8 +26,8 @@ export default async function SettingsPage() {
   const today = todayInZone(profile.timezone);
   const monthStart = `${today.slice(0, 8)}01`;
   const [availRes, excRes, devicesRes, usageRes] = await Promise.all([
-    supabase.from("availability").select("weekday, minutes").order("weekday"),
-    supabase.from("availability_exceptions").select("id, date, minutes, note").gte("date", today).order("date"),
+    supabase.from("availability").select("weekday, minutes, start_time").order("weekday"),
+    supabase.from("availability_exceptions").select("id, date, minutes, note, start_time").gte("date", today).order("date"),
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }),
     supabase
       .from("assistant_usage")
@@ -49,6 +50,7 @@ export default async function SettingsPage() {
             displayName: profile.display_name ?? "",
             totalCfu: profile.total_cfu,
             availability: Array.from({ length: 7 }, (_, i) => byDay.get(i) ?? 0),
+            startTimes: Array.from({ length: 7 }, (_, i) => (availRes.data?.find((a) => a.weekday === i)?.start_time ?? "15:00").slice(0, 5)),
             speed: Number(profile.default_speed),
             coefficient: Number(profile.default_coefficient),
             reviewDays: profile.review_days,
@@ -61,6 +63,7 @@ export default async function SettingsPage() {
           <Exceptions items={excRes.data ?? []} today={today} />
           <PushManager devices={devicesRes.count ?? 0} />
           <CalendarFeed token={profile.calendar_token} host={host} />
+          <ReminderSettings enabled={profile.exam_reminder_enabled} time={profile.exam_reminder_time.slice(0, 5)} text={profile.exam_reminder_text} />
           <Card tone="outline" className="space-y-3">
             <CardTitle>Assistente AI</CardTitle>
             {aiConfigured() ? (

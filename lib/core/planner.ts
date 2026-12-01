@@ -13,8 +13,10 @@ export type PlanUnit =
       endSec: number | null;
       /** true se la durata non è nota e i minuti sono stimati */
       estimated: boolean;
+      /** rinvio: non prima di questa data (e quel giorno ha la precedenza) */
+      notBefore?: string;
     }
-  | { kind: "attivita"; taskId: string; minutes: number };
+  | { kind: "attivita"; taskId: string; minutes: number; notBefore?: string };
 
 export type PlanExam = {
   planId: string;
@@ -38,6 +40,8 @@ export type PlannedItem = {
   startSec: number | null;
   endSec: number | null;
   position: number;
+  /** orario d'inizio "HH:MM" (null se la giornata sfora la mezzanotte) */
+  startTime: string | null;
 };
 
 export type Feasibility = {
@@ -67,6 +71,11 @@ export function addDays(iso: string, n: number): string {
 /** 0 = lunedì, come nel database */
 export function weekdayIndex(iso: string): number {
   return (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+/** Orario d'inizio dello studio in una data ("HH:MM"): eccezione se presente, altrimenti quello del giorno della settimana */
+export function startTimeFor(weekly: string[], exceptions: Map<string, string>) {
+  return (date: string) => (exceptions.get(date) ?? weekly[weekdayIndex(date)] ?? "15:00").slice(0, 5);
 }
 
 /** Minuti disponibili in una data: eccezione se presente, altrimenti la disponibilità del giorno della settimana */
@@ -119,10 +128,13 @@ export function buildUnits(
 export function planSchedule(input: {
   today: string;
   capacity: (date: string) => number;
+  /** orario d'inizio dello studio in quella data ("HH:MM"); default 15:00 */
+  startTime?: (date: string) => string;
   usedToday?: number;
   exams: PlanExam[];
 }): { items: PlannedItem[]; feasibility: Feasibility[] } {
   const { today, capacity, usedToday = 0 } = input;
+  const startTime = input.startTime ?? (() => "15:00");
   const exams = input.exams
     .filter((e) => daysBetween(today, e.examDate) > 0)
     .map((e) => ({
@@ -142,8 +154,8 @@ export function planSchedule(input: {
     let cap = Math.max(0, capacity(date) - (date === today ? usedToday : 0));
     if (cap <= 0) continue;
     let position = 0;
-    const push = (e: (typeof exams)[number], item: Omit<PlannedItem, "planId" | "examId" | "date" | "position">) => {
-      items.push({ planId: e.planId, examId: e.examId, date, position: position++, ...item });
+    const push = (e: (typeof exams)[number], item: Omit<PlannedItem, "planId" | "examId" | "date" | "position" | "startTime">) => {
+      items.push({ planId: e.planId, examId: e.examId, date, position: position++, startTime: null, ...item });
     };
 
     // Giorni di ripasso: la giornata va agli esami in ripasso
@@ -157,16 +169,25 @@ export function planSchedule(input: {
     const studying = exams.filter((e) => date <= e.lastStudyDay && e.units.length).sort((a, b) => a.examDate.localeCompare(b.examDate));
     if (!studying.length) continue;
 
-    const allocate = (e: (typeof exams)[number], budget: number): number => {
+    /** Prossima unità pianificabile oggi: prima quelle rinviate proprio a oggi, poi le altre senza rinvio futuro */
+    const pick = (e: (typeof exams)[number], onlyPinned: boolean) => {
+      const pinned = e.units.findIndex((u) => u.notBefore === date);
+      if (pinned >= 0 || onlyPinned) return pinned;
+      return e.units.findIndex((u) => !u.notBefore || u.notBefore <= date);
+    };
+
+    const allocate = (e: (typeof exams)[number], budget: number, onlyPinned = false): number => {
       let used = 0;
-      while (e.units.length && budget - used > 0) {
-        const u = e.units[0];
+      while (budget - used > 0) {
+        const idx = pick(e, onlyPinned);
+        if (idx < 0) break;
+        const u = e.units[idx];
         const free = budget - used;
         if (u.minutes <= free) {
           if (u.kind === "lezione") push(e, { kind: "lezione", lessonId: u.lessonId, taskId: null, minutes: u.minutes, startSec: u.startSec, endSec: u.endSec });
           else push(e, { kind: "attivita", lessonId: null, taskId: u.taskId, minutes: u.minutes, startSec: null, endSec: null });
           used += u.minutes;
-          e.units.shift();
+          e.units.splice(idx, 1);
         } else if (free >= MIN_CHUNK) {
           if (u.kind === "lezione") {
             let endSec: number | null = null;
@@ -174,10 +195,10 @@ export function planSchedule(input: {
               endSec = u.startSec + Math.round(((u.endSec - u.startSec) * free) / u.minutes);
             }
             push(e, { kind: "lezione", lessonId: u.lessonId, taskId: null, minutes: free, startSec: u.startSec, endSec });
-            e.units[0] = { ...u, minutes: u.minutes - free, startSec: endSec };
+            e.units[idx] = { ...u, minutes: u.minutes - free, startSec: endSec, notBefore: undefined };
           } else {
             push(e, { kind: "attivita", lessonId: null, taskId: u.taskId, minutes: free, startSec: null, endSec: null });
-            e.units[0] = { ...u, minutes: u.minutes - free };
+            e.units[idx] = { ...u, minutes: u.minutes - free, notBefore: undefined };
           }
           used += free;
         } else break;
@@ -185,6 +206,12 @@ export function planSchedule(input: {
       e.scheduled += used;
       return used;
     };
+
+    // Le attività rinviate a oggi vengono prima di tutto, qualunque sia l'esame
+    for (const e of studying) {
+      if (cap <= 0) break;
+      cap -= allocate(e, cap, true);
+    }
 
     if (studying.some((e) => e.sharePct)) {
       const fixed = studying.reduce((a, e) => a + (e.sharePct ?? 0), 0);
@@ -203,6 +230,18 @@ export function planSchedule(input: {
       if (cap <= 0) break;
       cap -= allocate(e, cap);
     }
+  }
+
+  // Orari: le attività di ogni giorno una dopo l'altra dall'orario d'inizio (oggi dopo quanto già fatto)
+  const cursor = new Map<string, number>();
+  for (const it of items) {
+    if (!cursor.has(it.date)) {
+      const [h, m] = startTime(it.date).split(":").map(Number);
+      cursor.set(it.date, h * 60 + m + (it.date === today ? usedToday : 0));
+    }
+    const start = cursor.get(it.date)!;
+    it.startTime = start + it.minutes <= 24 * 60 ? `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}` : null;
+    cursor.set(it.date, start + it.minutes);
   }
 
   const feasibility = exams.map((e): Feasibility => {
