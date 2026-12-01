@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getProfile } from "@/lib/auth";
 import { BottomNav } from "@/components/nav/bottom-nav";
 import { Sidebar } from "@/components/nav/sidebar";
+import { Assistant } from "@/components/assistant/assistant";
+import { aiConfigured } from "@/lib/anthropic";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const profile = await getProfile();
@@ -14,6 +16,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
       <BottomNav />
+      <Assistant configured={aiConfigured()} />
     </div>
   );
 }

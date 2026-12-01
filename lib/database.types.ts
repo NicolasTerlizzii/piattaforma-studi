@@ -16,6 +16,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      assistant_usage: {
+        Row: {
+          cache_read_tokens: number
+          cache_write_tokens: number
+          created_at: string
+          id: string
+          input_tokens: number
+          output_tokens: number
+          tool_calls: number
+          user_id: string
+        }
+        Insert: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          created_at?: string
+          id?: string
+          input_tokens?: number
+          output_tokens?: number
+          tool_calls?: number
+          user_id?: string
+        }
+        Update: {
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          created_at?: string
+          id?: string
+          input_tokens?: number
+          output_tokens?: number
+          tool_calls?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       availability: {
         Row: {
           minutes: number

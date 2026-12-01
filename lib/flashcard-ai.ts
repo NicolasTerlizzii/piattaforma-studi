@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { aiConfigured as keyConfigured, createAnthropic } from "@/lib/anthropic";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 
@@ -31,7 +32,7 @@ Regole per le carte:
 - Evita carte banali, duplicate o del tipo "Vero o falso".`;
 
 export function aiConfigured() {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return keyConfigured();
 }
 
 export type GenerateResult = { cards: { front: string; back: string }[] } | { error: string };
@@ -42,7 +43,7 @@ export async function generateCardsFromNotes(input: {
   examName: string;
   lessonTitle: string | null;
 }): Promise<GenerateResult> {
-  const client = new Anthropic();
+  const client = createAnthropic();
   const context = `Esame: ${input.examName}${input.lessonTitle ? `\nLezione: ${input.lessonTitle}` : ""}`;
   try {
     const response = await client.messages.parse({

@@ -106,7 +106,9 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
             </p>
             <p className="text-xs text-muted">
               {progress.missingDurationOpen > 0
-                ? `${progress.missingDurationOpen} lezioni senza durata: aggiungila con la ✏️`
+                ? progress.missingDurationOpen === 1
+                  ? "1 lezione senza durata: aggiungila con la ✏️"
+                  : `${progress.missingDurationOpen} lezioni senza durata: aggiungile con la ✏️`
                 : `video a ${fmtX(exam.speed)} × ${fmtX(exam.coefficient)}${openTaskMin > 0 ? " + attività" : ""}`}
             </p>
           </Card>

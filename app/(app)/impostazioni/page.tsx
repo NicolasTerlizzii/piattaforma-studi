@@ -9,6 +9,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { todayInZone } from "@/lib/core/dates";
 import { headers } from "next/headers";
 import { CalendarFeed } from "./calendar-feed";
+import { aiConfigured } from "@/lib/anthropic";
+import { DAILY_MESSAGE_LIMIT } from "@/lib/assistant/config";
+import { formatDollars, totalCost } from "@/lib/assistant/cost";
+import { startOfDayIso } from "@/lib/flashcards";
 import { Exceptions } from "./exceptions";
 import { PushManager } from "./push-manager";
 import { SettingsForm } from "./settings-form";
@@ -19,11 +23,19 @@ export default async function SettingsPage() {
   const profile = await getProfile();
   const { supabase, email } = await requireUser();
   const today = todayInZone(profile.timezone);
-  const [availRes, excRes, devicesRes] = await Promise.all([
+  const monthStart = `${today.slice(0, 8)}01`;
+  const [availRes, excRes, devicesRes, usageRes] = await Promise.all([
     supabase.from("availability").select("weekday, minutes").order("weekday"),
     supabase.from("availability_exceptions").select("id, date, minutes, note").gte("date", today).order("date"),
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }),
+    supabase
+      .from("assistant_usage")
+      .select("created_at, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens")
+      .gte("created_at", startOfDayIso(monthStart, profile.timezone)),
   ]);
+  const usage = usageRes.data ?? [];
+  const todayStart = startOfDayIso(today, profile.timezone);
+  const usedToday = usage.filter((u) => u.created_at >= todayStart).length;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "piattaforma-studi.vercel.app";
   const byDay = new Map((availRes.data ?? []).map((a) => [a.weekday, a.minutes]));
@@ -49,6 +61,26 @@ export default async function SettingsPage() {
           <Exceptions items={excRes.data ?? []} today={today} />
           <PushManager devices={devicesRes.count ?? 0} />
           <CalendarFeed token={profile.calendar_token} host={host} />
+          <Card tone="outline" className="space-y-3">
+            <CardTitle>Assistente AI</CardTitle>
+            {aiConfigured() ? (
+              <dl className="grid grid-cols-2 gap-y-2 text-sm">
+                <dt className="text-muted">Messaggi oggi</dt>
+                <dd className="font-bold">
+                  {usedToday} / {DAILY_MESSAGE_LIMIT}
+                </dd>
+                <dt className="text-muted">Messaggi questo mese</dt>
+                <dd className="font-bold">{usage.length}</dd>
+                <dt className="text-muted">Spesa stimata del mese</dt>
+                <dd className="font-bold">{formatDollars(totalCost(usage))}</dd>
+              </dl>
+            ) : (
+              <p className="text-sm text-muted">Non attivo: manca la chiave API di Anthropic su Vercel.</p>
+            )}
+            <p className="text-xs text-muted">
+              Usa Claude Haiku (circa 0,001–0,003 $ a messaggio). Per sicurezza imposta un limite di spesa mensile su console.anthropic.com → Limits.
+            </p>
+          </Card>
           <Card tone="outline" className="space-y-3">
             <CardTitle>I tuoi dati</CardTitle>
             <p className="text-sm text-muted">Scarica una copia di esami, lezioni, piano, sessioni e scadenze in formato JSON.</p>
