@@ -91,9 +91,9 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
         subtitle={recalculated ? "Piano ricalcolato da oggi con i tuoi progressi" : "Il piano si aggiorna da solo quando studi o cambi qualcosa"}
         action={
           plans.length ? (
-            <a href="/pianificatore/calendario.ics" className="hidden h-10 items-center gap-2 rounded-full border border-line px-4 text-xs font-bold hover:bg-surface-2 sm:inline-flex">
-              <CalendarPlus className="size-4" /> Esporta .ics
-            </a>
+            <Link href="/impostazioni#calendario" className="hidden h-10 items-center gap-2 rounded-full border border-line px-4 text-xs font-bold hover:bg-surface-2 sm:inline-flex">
+              <CalendarPlus className="size-4" /> Calendario Apple
+            </Link>
           ) : null
         }
       />
@@ -253,8 +253,11 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
                 <AddPlanForm exams={available} />
               </Card>
             )}
-            <a href="/pianificatore/calendario.ics" className="flex h-11 items-center justify-center gap-2 rounded-full border border-line text-xs font-bold hover:bg-surface-2 sm:hidden">
-              <CalendarPlus className="size-4" /> Esporta su Google/Apple Calendar (.ics)
+            <Link href="/impostazioni#calendario" className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-xs font-bold text-black hover:bg-white/90">
+              <CalendarPlus className="size-4" /> Collega al Calendario Apple
+            </Link>
+            <a href="/pianificatore/calendario.ics" className="block text-center text-xs font-semibold text-muted hover:text-white">
+              oppure scarica una copia (.ics)
             </a>
             <p className="text-xs text-muted">
               Le lezioni senza durata valgono {profile.default_lesson_minutes} minuti di video finché non inserisci quella vera (modificabile in{" "}

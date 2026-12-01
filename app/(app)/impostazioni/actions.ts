@@ -103,3 +103,22 @@ export async function sendTestPush(): Promise<{ error?: string; ok?: string }> {
   if (expired.length) await supabase.from("push_subscriptions").delete().in("endpoint", expired);
   return sent ? { ok: `Notifica inviata a ${sent} dispositivo${sent > 1 ? "i" : ""}.` } : { error: "Invio non riuscito." };
 }
+
+// ───────────── Calendario in abbonamento ─────────────
+
+/** Crea (o sostituisce) il link segreto del calendario: il vecchio link smette di funzionare */
+export async function regenerateCalendarToken(): Promise<{ error?: string }> {
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase.from("profiles").update({ calendar_token: crypto.randomUUID() }).eq("id", userId);
+  if (error) return { error: "Non sono riuscito a creare il link del calendario." };
+  revalidatePath("/impostazioni");
+  return {};
+}
+
+export async function disableCalendar(): Promise<{ error?: string }> {
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase.from("profiles").update({ calendar_token: null }).eq("id", userId);
+  if (error) return { error: "Non sono riuscito a disattivare il calendario." };
+  revalidatePath("/impostazioni");
+  return {};
+}

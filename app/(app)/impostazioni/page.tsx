@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { todayInZone } from "@/lib/core/dates";
+import { headers } from "next/headers";
+import { CalendarFeed } from "./calendar-feed";
 import { Exceptions } from "./exceptions";
 import { PushManager } from "./push-manager";
 import { SettingsForm } from "./settings-form";
@@ -22,6 +24,8 @@ export default async function SettingsPage() {
     supabase.from("availability_exceptions").select("id, date, minutes, note").gte("date", today).order("date"),
     supabase.from("push_subscriptions").select("id", { count: "exact", head: true }),
   ]);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "piattaforma-studi.vercel.app";
   const byDay = new Map((availRes.data ?? []).map((a) => [a.weekday, a.minutes]));
 
   return (
@@ -44,6 +48,7 @@ export default async function SettingsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Exceptions items={excRes.data ?? []} today={today} />
           <PushManager devices={devicesRes.count ?? 0} />
+          <CalendarFeed token={profile.calendar_token} host={host} />
           <Card tone="outline" className="space-y-3">
             <CardTitle>I tuoi dati</CardTitle>
             <p className="text-sm text-muted">Scarica una copia di esami, lezioni, piano, sessioni e scadenze in formato JSON.</p>

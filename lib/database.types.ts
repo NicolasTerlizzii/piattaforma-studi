@@ -519,6 +519,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          calendar_token: string | null
           created_at: string
           default_coefficient: number
           default_lesson_minutes: number
@@ -536,6 +537,7 @@ export type Database = {
           total_cfu: number
         }
         Insert: {
+          calendar_token?: string | null
           created_at?: string
           default_coefficient?: number
           default_lesson_minutes?: number
@@ -553,6 +555,7 @@ export type Database = {
           total_cfu?: number
         }
         Update: {
+          calendar_token?: string | null
           created_at?: string
           default_coefficient?: number
           default_lesson_minutes?: number
@@ -698,7 +701,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      calendar_feed: { Args: { p_token: string }; Returns: Json }
     }
     Enums: {
       card_source: "manuale" | "importata" | "ai"
