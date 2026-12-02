@@ -65,6 +65,15 @@ export type Proposal =
   | { kind: "appello"; id: string; examId: string; examName: string; date: string; startTime: string | null; location: string | null }
   | { kind: "elimina_evento"; id: string; eventId: string; title: string; date: string }
   | {
+      kind: "ritmo";
+      id: string;
+      examId: string;
+      examName: string;
+      planId: string;
+      paceMode: "auto" | "lezioni" | "ore";
+      paceValue: number | null;
+    }
+  | {
       kind: "in_calendario";
       id: string;
       target: "appello" | "scadenza" | "giorno";
@@ -111,6 +120,12 @@ export function proposalSummary(p: Proposal): string {
       return `Aggiungere l'appello di ${p.examName} ${shortDate(p.date)}${p.startTime ? ` alle ${p.startTime}` : ""}${p.location ? ` (${p.location})` : ""}`;
     case "elimina_evento":
       return `Eliminare "${p.title}" del ${shortDate(p.date)}`;
+    case "ritmo":
+      return p.paceMode === "lezioni"
+        ? `${p.examName}: ${p.paceValue === 1 ? "1 lezione" : `${p.paceValue} lezioni`} al giorno`
+        : p.paceMode === "ore"
+          ? `${p.examName}: ${formatMinutes(p.paceValue ?? 0)} di studio al giorno`
+          : `${p.examName}: ritmo automatico (ore di disponibilità)`;
     case "in_calendario":
       return `${p.on ? "Mettere in calendario" : "Togliere dal calendario"} ${p.label}`;
   }

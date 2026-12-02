@@ -43,7 +43,7 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
   const rangeFrom = view === "settimana" || view === "oggi" ? (weekStart < from ? weekStart : from) : from;
   const rangeTo = view === "oggi" ? addDays(weekStart, 6) : to;
 
-  const [itemsRes, examsRes, sessionsRes, eventsRes, calDaysRes] = await Promise.all([
+  const [itemsRes, examsRes, sessionsRes, eventsRes, calDaysRes, availRes, excRes] = await Promise.all([
     supabase
       .from("plan_items")
       .select("id, date, kind, minutes, start_sec, end_sec, start_time, completed_at, position, lesson_id, task_id, lessons(title, duration_sec), tasks(title), plans(exam_id, exams(name, color))")
@@ -67,7 +67,10 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
       .order("date")
       .order("start_time", { nullsFirst: true }),
     supabase.from("calendar_plan_days").select("date").gte("date", rangeFrom).lte("date", rangeTo),
+    supabase.from("availability").select("weekday, minutes"),
+    supabase.from("availability_exceptions").select("date, minutes").eq("date", day).maybeSingle(),
   ]);
+  const dayAvailability = excRes.data?.minutes ?? availRes.data?.find((a) => a.weekday === weekdayIndex(day))?.minutes ?? 0;
   const calDays = new Set((calDaysRes.data ?? []).map((d) => d.date));
   const eventsByDate = new Map<string, CalendarEventRow[]>();
   for (const ev of eventsRes.data ?? []) eventsByDate.set(ev.date, [...(eventsByDate.get(ev.date) ?? []), { ...ev, exam: ev.exams?.name ?? null }]);
@@ -119,7 +122,7 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
           <p className="text-sm">
             Scegli un esame: il piano distribuisce le videolezioni e le attività sui giorni disponibili fino all&apos;appello, lasciando i giorni di ripasso finale.
           </p>
-          <AddPlanForm exams={available} />
+          <AddPlanForm exams={available} onNeon />
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
@@ -185,6 +188,11 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
                     {dayTotal > 0 && (
                       <p className="text-sm text-muted">
                         {formatMinutes(dayDone)} su {formatMinutes(dayTotal)}
+                      </p>
+                    )}
+                    {dayTotal > dayAvailability && (
+                      <p className="mt-1 text-xs font-semibold text-neon-yellow">
+                        {formatMinutes(dayTotal)} in programma: più della tua disponibilità ({dayAvailability ? formatMinutes(dayAvailability) : "giorno libero"}), per via del ritmo fisso di qualche esame
                       </p>
                     )}
                   </div>

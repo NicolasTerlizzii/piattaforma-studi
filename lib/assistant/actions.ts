@@ -6,6 +6,7 @@ import { invalidatePlans, syncPlans } from "@/lib/plans";
 import { saveCards } from "@/app/(app)/flashcard/actions";
 import { postponeTo } from "@/app/(app)/pianificatore/actions";
 import { proposalSummary, type Proposal } from "./proposals";
+import { parsePace } from "@/lib/core/planner";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -160,6 +161,20 @@ export async function confirmAssistantProposal(p: Proposal): Promise<{ ok?: stri
       } else if (!p.taskId || !UUID.test(p.taskId)) return { error: "Attività non valida." };
       const res = await postponeTo({ lessonId: p.lessonId, taskId: p.taskId }, p.date);
       if (res.error) return { error: res.error };
+      refresh(p.examId);
+      return done();
+    }
+    case "ritmo": {
+      const checked = parsePace(p.paceMode, p.paceValue);
+      if (!checked.ok) return { error: checked.error };
+      if (!UUID.test(p.planId)) return { error: "Piano non valido." };
+      const { error } = await supabase
+        .from("plans")
+        .update({ pace_mode: checked.pace_mode, pace_value: checked.pace_value, ...(checked.pace_mode !== "auto" ? { share_pct: null } : {}) })
+        .eq("id", p.planId)
+        .eq("exam_id", p.examId);
+      if (error) return { error: "Non sono riuscito a salvare." };
+      await syncPlans(true);
       refresh(p.examId);
       return done();
     }

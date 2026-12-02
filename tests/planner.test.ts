@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, buildUnits, capacityFor, planSchedule, weekdayIndex, type PlanExam } from "@/lib/core/planner";
+import { addDays, buildUnits, capacityFor, parsePace, planSchedule, weekdayIndex, type PlanExam } from "@/lib/core/planner";
 
 const lesson = (id: string, min: number) => ({ kind: "lezione" as const, lessonId: id, minutes: min, startSec: 0, endSec: min * 60, estimated: false });
 
@@ -146,5 +146,102 @@ describe("orari e rinvii", () => {
   it("rinvio oltre la fine dello studio: segnalato come mancante", () => {
     const { feasibility } = planSchedule({ today: "2026-12-01", capacity: () => 60, exams: [exam([lez("a", 60, "2026-12-25")])] });
     expect(feasibility[0].missingMin).toBe(60);
+  });
+});
+
+describe("ritmo per esame", () => {
+  const lez = (id: string, min: number, notBefore?: string) => ({ kind: "lezione" as const, lessonId: id, minutes: min, startSec: 0, endSec: min * 60, estimated: false, notBefore });
+  const att = (id: string, min: number) => ({ kind: "attivita" as const, taskId: id, minutes: min });
+  const exam = (units: PlanExam["units"], over: Partial<PlanExam> = {}): PlanExam => ({ planId: "p", examId: "e", examDate: "2026-12-20", reviewDays: 0, sharePct: null, units, ...over });
+  const byDay = (items: { date: string; lessonId: string | null; taskId: string | null }[]) =>
+    items.reduce<Record<string, string[]>>((acc, i) => ((acc[i.date] ??= []).push(i.lessonId ?? i.taskId ?? "ripasso"), acc), {});
+
+  it("2 lezioni al giorno: intere anche se lunghe, un'attività conta come una lezione", () => {
+    const { items } = planSchedule({
+      today: "2026-12-01",
+      capacity: () => 60,
+      exams: [exam([lez("a", 150), lez("b", 90), att("t", 30), lez("c", 45)], { pace: { mode: "lezioni", count: 2 } })],
+    });
+    expect(byDay(items)).toEqual({ "2026-12-01": ["a", "b"], "2026-12-02": ["t", "c"] });
+    expect(items[0].minutes).toBe(150); // non spezzata, anche oltre la disponibilità
+    expect(items[1].startTime).toBe("17:30");
+  });
+
+  it("i giorni di riposo restano liberi anche col ritmo fisso", () => {
+    const cap = capacityFor([60, 0, 60, 60, 60, 60, 60], new Map()); // martedì riposo
+    const { items } = planSchedule({ today: "2026-11-30", capacity: cap, exams: [exam([lez("a", 30), lez("b", 30)], { pace: { mode: "lezioni", count: 1 } })] });
+    expect(byDay(items)).toEqual({ "2026-11-30": ["a"], "2026-12-02": ["b"] });
+  });
+
+  it("ore al giorno: spezza come la modalità automatica", () => {
+    const { items } = planSchedule({ today: "2026-12-01", capacity: () => 600, exams: [exam([lez("a", 150)], { pace: { mode: "ore", minutes: 90 } })] });
+    expect(items.map((i) => [i.date, i.minutes])).toEqual([
+      ["2026-12-01", 90],
+      ["2026-12-02", 60],
+    ]);
+  });
+
+  it("esame fisso + automatico: l'automatico usa solo il resto della disponibilità", () => {
+    const fixed = exam([lez("f1", 60), lez("f2", 60)], { planId: "fixed", examId: "fixed", pace: { mode: "lezioni", count: 1 } });
+    const auto = exam([lez("a1", 120)], { planId: "auto", examId: "auto" });
+    const { items } = planSchedule({ today: "2026-12-01", capacity: () => 90, exams: [auto, fixed] });
+    const day1 = items.filter((i) => i.date === "2026-12-01");
+    expect(day1.map((i) => [i.planId, i.minutes, i.startTime])).toEqual([
+      ["fixed", 60, "15:00"],
+      ["auto", 30, "16:00"],
+    ]);
+  });
+
+  it("oggi: conta le lezioni già fatte", () => {
+    const { items } = planSchedule({
+      today: "2026-12-01",
+      capacity: () => 120,
+      usedToday: 60,
+      doneToday: new Map([["p", { minutes: 60, count: 1 }]]),
+      exams: [exam([lez("b", 60), lez("c", 60), lez("d", 60)], { pace: { mode: "lezioni", count: 2 } })],
+    });
+    expect(byDay(items)["2026-12-01"]).toEqual(["b"]);
+    expect(items[0].startTime).toBe("16:00");
+    expect(byDay(items)["2026-12-02"]).toEqual(["c", "d"]);
+  });
+
+  it("ripasso col ritmo a lezioni: N × durata media", () => {
+    const { items } = planSchedule({
+      today: "2026-12-01",
+      capacity: () => 60,
+      exams: [exam([lez("a", 40), lez("b", 80)], { examDate: "2026-12-05", reviewDays: 2, pace: { mode: "lezioni", count: 1 } })],
+    });
+    const review = items.filter((i) => i.kind === "ripasso");
+    expect(review.map((i) => [i.date, i.minutes])).toEqual([
+      ["2026-12-03", 60],
+      ["2026-12-04", 60],
+    ]);
+  });
+
+  it("data di fine e ritmo necessario", () => {
+    const ok = planSchedule({ today: "2026-12-01", capacity: () => 60, exams: [exam([lez("a", 30), lez("b", 30), lez("c", 30)], { examDate: "2026-12-10", pace: { mode: "lezioni", count: 1 } })] });
+    expect(ok.feasibility[0]).toMatchObject({ finishDate: "2026-12-03", missingMin: 0, neededPerDay: 1 });
+    const late = planSchedule({ today: "2026-12-01", capacity: () => 60, exams: [exam([lez("a", 30), lez("b", 30), lez("c", 30), lez("d", 30)], { examDate: "2026-12-03", pace: { mode: "lezioni", count: 1 } })] });
+    expect(late.feasibility[0]).toMatchObject({ finishDate: "2026-12-02", missingMin: 60, neededPerDay: 2 });
+  });
+
+  it("una lezione rinviata conta nella quota del giorno", () => {
+    const { items } = planSchedule({
+      today: "2026-12-01",
+      capacity: () => 60,
+      exams: [exam([lez("a", 30, "2026-12-02"), lez("b", 30), lez("c", 30)], { pace: { mode: "lezioni", count: 1 } })],
+    });
+    expect(byDay(items)).toEqual({ "2026-12-01": ["b"], "2026-12-02": ["a"], "2026-12-03": ["c"] });
+  });
+});
+
+describe("parsePace", () => {
+  it("valida lezioni e minuti", () => {
+    expect(parsePace("auto", "")).toEqual({ ok: true, pace_mode: "auto", pace_value: null });
+    expect(parsePace("lezioni", "2")).toEqual({ ok: true, pace_mode: "lezioni", pace_value: 2 });
+    expect(parsePace("ore", "90")).toEqual({ ok: true, pace_mode: "ore", pace_value: 90 });
+    expect(parsePace("lezioni", "0").ok).toBe(false);
+    expect(parsePace("ore", "50").ok).toBe(false);
+    expect(parsePace("boh", "1").ok).toBe(false);
   });
 });

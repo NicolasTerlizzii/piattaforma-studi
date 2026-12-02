@@ -6,7 +6,7 @@ import { careerSummary, formatDecimal } from "@/lib/core/career";
 import { daysBetween, isoDaysAgo, todayInZone } from "@/lib/core/dates";
 import { deadlineLevel } from "@/lib/core/deadlines";
 import { examProgress, studyMinutes } from "@/lib/core/lessons";
-import { addDays } from "@/lib/core/planner";
+import { addDays, parsePace, type Pace } from "@/lib/core/planner";
 import { buildQueue, deckCounts } from "@/lib/core/srs";
 import { dailyTotals, studyStreak } from "@/lib/core/stats";
 import { formatClock, formatDuration, formatMinutes, parseDuration } from "@/lib/core/time";
@@ -19,6 +19,11 @@ type Emit = { tool: (label: string) => void; proposal: (p: Proposal) => void };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const json = (v: unknown): string => JSON.stringify(v) ?? "null";
+
+const describePace = (p: Pace) =>
+  p.mode === "lezioni" ? `${p.count} lezioni al giorno` : p.mode === "ore" ? `${formatMinutes(p.minutes)} al giorno` : "automatico (ore di disponibilità)";
+const neededLabel = (p: Pace, n: number | null) =>
+  n === null ? null : p.mode === "lezioni" ? `${n} lezioni al giorno` : `${formatMinutes(n)} al giorno`;
 
 /** Strumenti dell'assistente: leggono i dati dell'utente (RLS) e preparano proposte da confermare */
 export async function buildAssistantTools(emit: Emit) {
@@ -162,6 +167,9 @@ export async function buildAssistantTools(emit: Emit) {
               mancano: plan.feasibility && plan.feasibility.missingMin > 0 ? formatMinutes(plan.feasibility.missingMin) : null,
               in_tempo: plan.feasibility ? plan.feasibility.missingMin === 0 : null,
               giorni_ripasso: plan.reviewDays,
+              ritmo: describePace(plan.pace),
+              fine_nuove_lezioni: plan.feasibility?.finishDate ?? null,
+              ritmo_minimo_per_finire: neededLabel(plan.pace, plan.feasibility?.neededPerDay ?? null),
             }
           : "non è nel piano",
         flashcard: deckCounts(cardsRes.data ?? [], today),
@@ -291,7 +299,10 @@ export async function buildAssistantTools(emit: Emit) {
           aula: p.sessionLocation,
           in_tempo: p.feasibility ? p.feasibility.missingMin === 0 : null,
           mancano: p.feasibility && p.feasibility.missingMin > 0 ? formatMinutes(p.feasibility.missingMin) : undefined,
-          minuti_in_piu_al_giorno: p.feasibility?.extraPerDay ?? undefined,
+          minuti_in_piu_al_giorno: p.pace.mode === "auto" ? (p.feasibility?.extraPerDay ?? undefined) : undefined,
+          ritmo: describePace(p.pace),
+          fine_nuove_lezioni: p.feasibility?.finishDate ?? null,
+          ritmo_minimo_per_finire: neededLabel(p.pace, p.feasibility?.neededPerDay ?? null),
         })),
         giorni: [...days].map(([date, items]) => ({ data: date, attivita: items })),
       });
@@ -685,6 +696,28 @@ export async function buildAssistantTools(emit: Emit) {
     },
   });
 
+  const proponiRitmo = betaZodTool({
+    name: "proponi_ritmo",
+    description:
+      "Propone il ritmo di studio di un esame nel piano: 'lezioni' = N lezioni intere al giorno, 'ore' = N minuti al giorno, 'automatico' = usa le ore di disponibilità. Vale nei giorni di studio (non di riposo). L'esame deve essere nel piano.",
+    inputSchema: z.object({
+      esame,
+      tipo: z.enum(["automatico", "lezioni", "ore"]),
+      valore: z.number().int().optional().describe("Per 'lezioni': quante (1–20). Per 'ore': minuti al giorno, multipli di 15 (es. 90 = 1h 30m)"),
+    }),
+    run: async ({ esame: q, tipo, valore }) => {
+      const f = findExam(q);
+      if ("message" in f) return f.message;
+      const { data: plan } = await supabase.from("plans").select("id").eq("exam_id", f.exam.id).eq("active", true).maybeSingle();
+      if (!plan) return json({ errore: `${f.exam.name} non è nel piano: proponi prima di aggiungerlo (proponi_aggiungi_al_piano).` });
+      const mode = tipo === "automatico" ? "auto" : tipo;
+      const checked = parsePace(mode, valore);
+      if (!checked.ok) return json({ errore: checked.error });
+      emit.proposal({ kind: "ritmo", id: newId(), examId: f.exam.id, examName: f.exam.name, planId: plan.id, paceMode: checked.pace_mode, paceValue: checked.pace_value });
+      return PENDING;
+    },
+  });
+
   return {
     today,
     profile,
@@ -710,6 +743,7 @@ export async function buildAssistantTools(emit: Emit) {
       proponiAppelloNuovo,
       proponiEliminaEvento,
       proponiInCalendario,
+      proponiRitmo,
     ],
   };
 }

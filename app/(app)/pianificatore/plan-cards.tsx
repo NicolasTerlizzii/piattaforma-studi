@@ -12,8 +12,9 @@ import { formatMinutes } from "@/lib/core/time";
 import type { PlanInfo } from "@/lib/plans";
 import { FormMessage } from "../esami/_components/form-message";
 import { addPlan, recalculate, removePlan, updatePlan } from "./actions";
+import { PacePicker, paceLabel } from "./pace-picker";
 
-export function AddPlanForm({ exams }: { exams: { id: string; name: string }[] }) {
+export function AddPlanForm({ exams, onNeon }: { exams: { id: string; name: string }[]; onNeon?: boolean }) {
   const [state, action, pending] = useActionState(addPlan, undefined);
   if (!exams.length) return <p className="text-sm">Tutti gli esami da sostenere sono già nel piano.</p>;
   return (
@@ -28,6 +29,7 @@ export function AddPlanForm({ exams }: { exams: { id: string; name: string }[] }
           </option>
         ))}
       </select>
+      <PacePicker onNeon={onNeon} />
       <FormMessage state={state} />
       <Button type="submit" disabled={pending} className="h-10">
         {pending ? "Calcolo…" : "Aggiungi al piano"}
@@ -59,6 +61,9 @@ export function PlanCard({ plan, sessions }: { plan: PlanInfo; sessions: Session
   const f = plan.feasibility;
   const late = f && f.missingMin > 0;
   const tone = isNeonColor(plan.color) ? plan.color : "yellow";
+  const pace = paceLabel(plan.pace);
+  const [paceMode, setPaceMode] = useState(plan.pace.mode);
+  const unitLabel = (n: number) => (plan.pace.mode === "lezioni" ? (n === 1 ? "1 lezione" : `${n} lezioni`) : formatMinutes(n));
 
   return (
     <Card tone={late ? "outline" : tone} className={cn("space-y-3", late && "border-neon-pink")}>
@@ -87,9 +92,15 @@ export function PlanCard({ plan, sessions }: { plan: PlanInfo; sessions: Session
           <p className="font-semibold">
             {formatMinutes(f.scheduledMin)} pianificati su {formatMinutes(f.requiredMin)}
           </p>
+          {pace && (
+            <p className="font-semibold">
+              {pace}
+              {f.finishDate && !late ? ` · finisci ${conArticolo(formatShortDate(f.finishDate))}` : ""}
+            </p>
+          )}
           <p className={cn("text-xs", late ? "text-muted" : "opacity-70")}>
             Nuove lezioni fino al {formatShortDate(f.lastStudyDay)}, poi {plan.reviewDays} giorni di ripasso
-            {plan.sharePct ? ` · quota ${plan.sharePct}%` : ""}
+            {plan.sharePct && !pace ? ` · quota ${plan.sharePct}%` : ""}
           </p>
           {f.estimatedLessons > 0 && <p className={cn("mt-1 text-xs", late ? "text-muted" : "opacity-70")}>{f.estimatedLessons} lezioni con durata stimata</p>}
         </div>
@@ -99,7 +110,11 @@ export function PlanCard({ plan, sessions }: { plan: PlanInfo; sessions: Session
         <div className="space-y-1.5 rounded-2xl bg-neon-pink p-3 text-sm text-black">
           <p className="font-bold">Non ci stai dentro: mancano {formatMinutes(f.missingMin)}</p>
           <ul className="list-disc space-y-0.5 pl-4 text-xs">
-            <li>studia {formatMinutes(f.extraPerDay ?? 0)} in più nei giorni disponibili (Impostazioni → disponibilità)</li>
+            {plan.pace.mode === "auto" ? (
+              <li>studia {formatMinutes(f.extraPerDay ?? 0)} in più nei giorni disponibili (Impostazioni → disponibilità)</li>
+            ) : (
+              <li>passa a {unitLabel(f.neededPerDay ?? 0)} al giorno (⚙️ qui sopra)</li>
+            )}
             {plan.nextDate && plan.examDate && (
               <li>
                 punta all&apos;appello del {formatShortDate(plan.nextDate)} ({daysBetween(plan.examDate, plan.nextDate)} giorni dopo)
@@ -123,15 +138,18 @@ export function PlanCard({ plan, sessions }: { plan: PlanInfo; sessions: Session
               ))}
             </select>
           </Field>
+          <PacePicker initial={plan.pace} onNeon={!late} onModeChange={setPaceMode} />
           <div className="grid grid-cols-2 gap-2">
             <Field label="Giorni di ripasso">
               <input name="review_days" type="number" min={0} max={60} defaultValue={plan.reviewDays} className={cn(inputClass, "h-10 bg-black text-white")} />
             </Field>
-            <Field label="Quota giornata %">
-              <input name="share_pct" type="number" min={1} max={100} placeholder="auto" defaultValue={plan.sharePct ?? ""} className={cn(inputClass, "h-10 bg-black text-white")} />
-            </Field>
+            {paceMode === "auto" && (
+              <Field label="Quota giornata %">
+                <input name="share_pct" type="number" min={1} max={100} placeholder="auto" defaultValue={plan.sharePct ?? ""} className={cn(inputClass, "h-10 bg-black text-white")} />
+              </Field>
+            )}
           </div>
-          <p className={cn("text-xs", late ? "text-muted" : "opacity-70")}>Senza quota, la precedenza va all&apos;appello più vicino.</p>
+          {paceMode === "auto" && <p className={cn("text-xs", late ? "text-muted" : "opacity-70")}>Senza quota, la precedenza va all&apos;appello più vicino.</p>}
           <FormMessage state={state} />
           <div className="flex gap-2">
             <Button type="submit" variant="dark" disabled={pending} className="h-10 flex-1">
@@ -154,4 +172,9 @@ export function PlanCard({ plan, sessions }: { plan: PlanInfo; sessions: Session
       )}
     </Card>
   );
+}
+
+/** "8 dic" → "l'8 dic", "12 gen" → "il 12 gen" */
+function conArticolo(d: string): string {
+  return /^(8|11)\b/.test(d) ? `l'${d}` : `il ${d}`;
 }

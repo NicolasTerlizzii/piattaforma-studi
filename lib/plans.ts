@@ -1,7 +1,7 @@
 import "server-only";
 import { getProfile, requireUser } from "@/lib/auth";
 import { todayInZone } from "@/lib/core/dates";
-import { buildUnits, capacityFor, planSchedule, startTimeFor, type Feasibility, type PlanExam } from "@/lib/core/planner";
+import { buildUnits, capacityFor, planSchedule, startTimeFor, type Feasibility, type Pace, type PlanExam } from "@/lib/core/planner";
 
 export type PlanInfo = {
   planId: string;
@@ -15,6 +15,7 @@ export type PlanInfo = {
   nextDate: string | null;
   reviewDays: number;
   sharePct: number | null;
+  pace: Pace;
   feasibility: Feasibility | null;
 };
 
@@ -36,7 +37,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
   const [plansRes, availRes, excRes] = await Promise.all([
     supabase
       .from("plans")
-      .select("id, exam_id, target_session_id, review_days, share_pct, last_recalculated_on, exams(name, color, speed, coefficient, status)")
+      .select("id, exam_id, target_session_id, review_days, share_pct, pace_mode, pace_value, last_recalculated_on, exams(name, color, speed, coefficient, status)")
       .eq("active", true),
     supabase.from("availability").select("weekday, minutes, start_time"),
     supabase.from("availability_exceptions").select("date, minutes, start_time").gte("date", today),
@@ -57,7 +58,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
       .order("date"),
     supabase.from("lessons").select("id, exam_id, duration_sec, progress_sec, completed_at, position").in("exam_id", examIds).order("position"),
     supabase.from("tasks").select("id, exam_id, duration_min, completed_at, position").in("exam_id", examIds).order("position"),
-    supabase.from("plan_items").select("minutes").eq("date", today).not("completed_at", "is", null),
+    supabase.from("plan_items").select("plan_id, minutes, kind").eq("date", today).not("completed_at", "is", null),
     supabase.from("plan_pins").select("lesson_id, task_id, pinned_on"),
   ]);
   const pinByLesson = new Map((pinsRes.data ?? []).filter((p) => p.lesson_id).map((p) => [p.lesson_id!, p.pinned_on]));
@@ -73,6 +74,13 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
     new Map((excRes.data ?? []).filter((e) => e.start_time).map((e) => [e.date, e.start_time!])),
   );
   const usedToday = (doneTodayRes.data ?? []).reduce((a, i) => a + i.minutes, 0);
+  const doneToday = new Map<string, { minutes: number; count: number }>();
+  for (const i of doneTodayRes.data ?? []) {
+    const d = doneToday.get(i.plan_id) ?? { minutes: 0, count: 0 };
+    d.minutes += i.minutes;
+    if (i.kind !== "ripasso") d.count += 1;
+    doneToday.set(i.plan_id, d);
+  }
 
   const infos: PlanInfo[] = [];
   const inputs: PlanExam[] = [];
@@ -94,6 +102,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
       nextDate,
       reviewDays: p.review_days,
       sharePct: p.share_pct,
+      pace: toPace(p.pace_mode, p.pace_value),
       feasibility: null,
     });
     if (!session || exam.status === "superato") continue;
@@ -103,6 +112,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
       examDate: session.date,
       reviewDays: p.review_days,
       sharePct: p.share_pct,
+      pace: toPace(p.pace_mode, p.pace_value),
       units: buildUnits(
         lessons.filter((l) => l.exam_id === p.exam_id),
         tasks.filter((t) => t.exam_id === p.exam_id),
@@ -113,7 +123,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
     });
   }
 
-  const { items, feasibility } = planSchedule({ today, capacity, startTime, usedToday, exams: inputs });
+  const { items, feasibility } = planSchedule({ today, capacity, startTime, usedToday, doneToday, exams: inputs });
   for (const info of infos) info.feasibility = feasibility.find((f) => f.planId === info.planId) ?? null;
 
   const stale = force || plans.some((p) => p.last_recalculated_on !== today);
@@ -139,4 +149,11 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
     await supabase.from("plans").update({ last_recalculated_on: today }).eq("active", true);
   }
   return { plans: infos, recalculated: stale };
+}
+
+/** Ritmo salvato nel database → ritmo del pianificatore */
+export function toPace(mode: string, value: number | null): Pace {
+  if (mode === "lezioni" && value) return { mode: "lezioni", count: value };
+  if (mode === "ore" && value) return { mode: "ore", minutes: value };
+  return { mode: "auto" };
 }

@@ -32,7 +32,7 @@ export function Stepper({
       <button type="button" className={btn} aria-label={`Diminuisci ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, +(value - step).toFixed(2)))}>
         <Minus className="size-4" />
       </button>
-      <output className="min-w-16 text-center text-base font-bold tabular-nums" aria-live="polite">
+      <output className="min-w-16 whitespace-nowrap text-center text-base font-bold tabular-nums" aria-live="polite">
         {format ? format(value) : value}
       </output>
       <button type="button" className={btn} aria-label={`Aumenta ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, +(value + step).toFixed(2)))}>

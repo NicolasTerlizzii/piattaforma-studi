@@ -614,6 +614,8 @@ export type Database = {
       }
       plans: {
         Row: {
+          pace_mode: string
+          pace_value: number | null
           active: boolean
           created_at: string
           exam_id: string
@@ -626,6 +628,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          pace_mode?: string
+          pace_value?: number | null
           active?: boolean
           created_at?: string
           exam_id: string
@@ -638,6 +642,8 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          pace_mode?: string
+          pace_value?: number | null
           active?: boolean
           created_at?: string
           exam_id?: string

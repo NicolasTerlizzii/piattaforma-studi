@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getProfile, requireUser } from "@/lib/auth";
 import { invalidatePlans, syncPlans } from "@/lib/plans";
 import { todayInZone } from "@/lib/core/dates";
+import { parsePace } from "@/lib/core/planner";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -15,9 +16,13 @@ function refresh() {
 export async function addPlan(_: FormState, f: FormData): Promise<FormState> {
   const examId = String(f.get("exam_id") ?? "");
   if (!examId) return { error: "Scegli un esame." };
+  const pace = parsePace(String(f.get("pace_mode") ?? "auto"), f.get("pace_value"));
+  if (!pace.ok) return { error: pace.error };
   const { supabase } = await requireUser();
   const profile = await getProfile();
-  const { error } = await supabase.from("plans").insert({ exam_id: examId, review_days: profile.review_days });
+  const { error } = await supabase
+    .from("plans")
+    .insert({ exam_id: examId, review_days: profile.review_days, pace_mode: pace.pace_mode, pace_value: pace.pace_value });
   if (error) return { error: error.code === "23505" ? "Questo esame è già nel piano." : "Non sono riuscito ad aggiungere l'esame." };
   await syncPlans(true);
   refresh();
@@ -31,10 +36,19 @@ export async function updatePlan(planId: string, _: FormState, f: FormData): Pro
   const target = String(f.get("target_session_id") ?? "") || null;
   if (!Number.isInteger(reviewDays) || reviewDays < 0 || reviewDays > 60) return { error: "I giorni di ripasso devono essere tra 0 e 60." };
   if (share !== null && (!Number.isInteger(share) || share < 1 || share > 100)) return { error: "La quota deve essere tra 1 e 100%." };
+  const pace = parsePace(String(f.get("pace_mode") ?? "auto"), f.get("pace_value"));
+  if (!pace.ok) return { error: pace.error };
   const { supabase } = await requireUser();
   const { error } = await supabase
     .from("plans")
-    .update({ review_days: reviewDays, share_pct: share, target_session_id: target })
+    .update({
+      review_days: reviewDays,
+      // la quota % vale solo per il ritmo automatico
+      share_pct: pace.pace_mode === "auto" ? share : null,
+      target_session_id: target,
+      pace_mode: pace.pace_mode,
+      pace_value: pace.pace_value,
+    })
     .eq("id", planId);
   if (error) return { error: "Non sono riuscito a salvare." };
   await syncPlans(true);
