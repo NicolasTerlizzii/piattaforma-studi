@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { Columns3, LayoutGrid, List, Plus } from "lucide-react";
 import { getProfile, requireUser } from "@/lib/auth";
@@ -123,14 +124,17 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
           {VIEWS.map((v) => {
             const Icon = { schede: LayoutGrid, kanban: Columns3, lista: List }[v.key];
             return (
-              <ChipLink
+              <Link
                 key={v.key}
                 href={href(filter, v.key)}
-                active={view === v.key}
-                className={cn("gap-1.5", view !== v.key && "bg-transparent text-ink hover:bg-surface-2")}
+                aria-current={view === v.key ? "page" : undefined}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors",
+                  view === v.key ? "bg-neon-pink text-black" : "text-ink hover:bg-surface-2",
+                )}
               >
                 <Icon className="size-3.5" /> {v.label}
-              </ChipLink>
+              </Link>
             );
           })}
         </nav>

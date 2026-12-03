@@ -108,11 +108,13 @@ export function ExamList({ exams }: { exams: ViewExam[] }) {
                 </span>
                 <span role="cell" className="tabular-nums sm:text-right sm:text-sm sm:text-ink">
                   {e.lessonCount}
-                  <span className="sm:hidden"> lezioni</span>
+                  <span className="sm:hidden">
+                    {e.lessonCount === 1 ? " lezione" : " lezioni"}
+                    {e.videoSec > 0 && ` · ${formatVideo(e.videoSec)}`}
+                  </span>
                 </span>
-                <span role="cell" className="tabular-nums sm:text-right sm:text-sm sm:text-ink">
+                <span role="cell" className="hidden tabular-nums sm:block sm:text-right sm:text-sm sm:text-ink">
                   {formatVideo(e.videoSec)}
-                  <span className="sm:hidden"> di video</span>
                 </span>
               </div>
             </div>
