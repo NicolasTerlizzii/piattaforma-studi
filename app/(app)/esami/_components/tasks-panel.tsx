@@ -25,7 +25,7 @@ import { FormMessage } from "./form-message";
 export type TaskRowData = {
   id: string;
   title: string;
-  duration_min: number;
+  duration_min: number | null;
   completed_at: string | null;
 };
 
@@ -49,8 +49,9 @@ export function TasksPanel({
     <div className="space-y-4">
       <Card tone="outline">
         <p className="mb-3 text-sm text-muted">
-          Esercizi, letture, simulazioni d&apos;esame: il pianificatore le
-          distribuirà insieme alle lezioni.
+          Esercizi, letture, simulazioni d&apos;esame. Il tempo è facoltativo:
+          se lo metti, il pianificatore distribuisce l&apos;attività insieme alle
+          lezioni; senza tempo resta una voce da spuntare.
         </p>
         <form ref={formRef} action={action} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
@@ -62,9 +63,8 @@ export function TasksPanel({
             />
             <Input
               name="duration"
-              placeholder="3h o 90m"
-              required
-              aria-label="Durata"
+              placeholder="Tempo (facoltativo)"
+              aria-label="Tempo (facoltativo)"
             />
           </div>
           <FormMessage state={state} />
@@ -117,7 +117,9 @@ function TaskRow({ examId, task }: { examId: string; task: TaskRowData }) {
             {task.title}
           </p>
           <p className="text-xs text-muted">
-            {formatMinutes(task.duration_min)}
+            {task.duration_min
+              ? formatMinutes(task.duration_min)
+              : "senza tempo · fuori dal piano"}
           </p>
         </div>
         <button
@@ -186,9 +188,9 @@ function TaskEditForm({
       />
       <Input
         name="duration"
-        defaultValue={formatMinutes(task.duration_min)}
-        required
-        aria-label="Durata"
+        defaultValue={task.duration_min ? formatMinutes(task.duration_min) : ""}
+        placeholder="Tempo"
+        aria-label="Tempo (facoltativo)"
         className="h-10 text-sm"
       />
       <Button type="submit" disabled={pending} className="h-10 px-4">

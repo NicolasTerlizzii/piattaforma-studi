@@ -101,11 +101,14 @@ export function parseSessionForm(f: FormData): Result<SessionInput> {
   return { ok: true, value: { date, registrationDeadline, isTarget: bool(f, "isTarget"), location, startTime } };
 }
 
-export function parseTaskForm(f: FormData): Result<{ title: string; durationMin: number }> {
+/** Attività: il tempo è facoltativo (senza tempo resta fuori dal piano) */
+export function parseTaskForm(f: FormData): Result<{ title: string; durationMin: number | null }> {
   const title = str(f, "title");
-  const sec = parseDuration(str(f, "duration"));
   if (!title || title.length > 300) return { ok: false, error: "Inserisci il nome dell'attività." };
-  if (!sec || sec > 6000 * 60) return { ok: false, error: "Durata non valida (es. 3h o 90m)." };
+  const raw = str(f, "duration");
+  if (!raw) return { ok: true, value: { title, durationMin: null } };
+  const sec = parseDuration(raw);
+  if (!sec || sec > 6000 * 60) return { ok: false, error: "Tempo non valido (es. 3h o 90m), oppure lascialo vuoto." };
   return { ok: true, value: { title, durationMin: Math.max(1, Math.round(sec / 60)) } };
 }
 

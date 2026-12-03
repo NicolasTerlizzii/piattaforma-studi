@@ -13,6 +13,20 @@ describe("planner helpers", () => {
     expect(cap("2026-12-05")).toBe(0);
   });
 
+  it("buildUnits lascia fuori dal piano le attività senza tempo", () => {
+    const units = buildUnits(
+      [],
+      [
+        { id: "t1", duration_min: 45, completed_at: null },
+        { id: "t2", duration_min: null, completed_at: null },
+      ],
+      1,
+      1,
+      60,
+    );
+    expect(units).toEqual([{ kind: "attivita", taskId: "t1", minutes: 45 }]);
+  });
+
   it("buildUnits salta le completate, parte dal minuto raggiunto e stima le durate mancanti", () => {
     const units = buildUnits(
       [

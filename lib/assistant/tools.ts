@@ -150,7 +150,7 @@ export async function buildAssistantTools(emit: Emit) {
           studio_stimato_rimanente: formatMinutes(studyMinutes(p.remainingSec, speed, coefficient)),
           avanzamento: `${Math.round(p.ratio * 100)}%${p.byCount ? " (calcolato sul numero di lezioni, mancano alcune durate)" : ""}`,
         },
-        attivita_extra_aperte: openTasks.map((t) => `${t.title} (${formatMinutes(t.duration_min)})`),
+        attivita_extra_aperte: openTasks.map((t) => `${t.title} (${t.duration_min ? formatMinutes(t.duration_min) : "senza tempo, fuori dal piano"})`),
         appelli: (sessionsRes.data ?? []).map((s) => ({
           data: s.date,
           tra_giorni: daysBetween(today, s.date),

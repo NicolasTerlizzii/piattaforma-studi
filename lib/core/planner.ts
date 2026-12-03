@@ -104,7 +104,7 @@ type LessonInput = {
  */
 export function buildUnits(
   lessons: LessonInput[],
-  tasks: { id: string; duration_min: number; completed_at: string | null }[],
+  tasks: { id: string; duration_min: number | null; completed_at: string | null }[],
   speed: number,
   coefficient: number,
   fallbackLessonMin: number,
@@ -122,7 +122,8 @@ export function buildUnits(
     units.push({ kind: "lezione", lessonId: l.id, minutes: Math.max(1, studyMinutes(remaining, speed, coefficient)), startSec: start, endSec: l.duration_sec, estimated: false });
   }
   for (const t of tasks) {
-    if (!t.completed_at) units.push({ kind: "attivita", taskId: t.id, minutes: t.duration_min });
+    // le attività senza tempo sono solo da spuntare: fuori dal piano
+    if (!t.completed_at && t.duration_min) units.push({ kind: "attivita", taskId: t.id, minutes: t.duration_min });
   }
   return units;
 }

@@ -32,6 +32,11 @@ describe("moduli esami", () => {
   });
   it("attività in minuti", () => {
     expect(parseTaskForm(fd({ title: "Esercizi cap. 3", duration: "3h" }))).toMatchObject({ ok: true, value: { durationMin: 180 } });
+    expect(parseTaskForm(fd({ title: "Esercizi cap. 3", duration: "90m" }))).toMatchObject({ ok: true, value: { durationMin: 90 } });
+    // tempo facoltativo
+    expect(parseTaskForm(fd({ title: "Ripassare formule", duration: "" }))).toMatchObject({ ok: true, value: { durationMin: null } });
+    expect(parseTaskForm(fd({ title: "Ripassare formule" }))).toMatchObject({ ok: true, value: { durationMin: null } });
+    expect(parseTaskForm(fd({ title: "Ripassare formule", duration: "abc" })).ok).toBe(false);
   });
   it("esito", () => {
     expect(parseOutcomeForm(fd({ date: "2027-01-20", grade: "30", honors: "on" }), "esame").ok).toBe(true);

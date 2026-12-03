@@ -60,7 +60,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
   const tasks = tasksRes.data ?? [];
 
   const progress = examProgress(lessons);
-  const openTaskMin = tasks.filter((t) => !t.completed_at).reduce((a, t) => a + t.duration_min, 0);
+  const openTaskMin = tasks.filter((t) => !t.completed_at).reduce((a, t) => a + (t.duration_min ?? 0), 0);
   const remainingStudy = studyMinutes(progress.remainingSec, exam.speed, exam.coefficient) + openTaskMin;
   const target = sessions.find((s) => s.is_target && !s.outcome && s.date >= today);
   const nextSession = sessions.find((s) => !s.outcome && s.date >= today);

@@ -829,7 +829,7 @@ export type Database = {
         Row: {
           completed_at: string | null
           created_at: string
-          duration_min: number
+          duration_min: number | null
           exam_id: string
           id: string
           position: number
@@ -839,7 +839,7 @@ export type Database = {
         Insert: {
           completed_at?: string | null
           created_at?: string
-          duration_min: number
+          duration_min?: number | null
           exam_id: string
           id?: string
           position?: number
@@ -849,7 +849,7 @@ export type Database = {
         Update: {
           completed_at?: string | null
           created_at?: string
-          duration_min?: number
+          duration_min?: number | null
           exam_id?: string
           id?: string
           position?: number
