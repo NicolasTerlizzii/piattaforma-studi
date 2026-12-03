@@ -19,3 +19,14 @@ export function dropIndex(tops: readonly number[], heights: readonly number[], f
   });
   return before;
 }
+
+/**
+ * Applica il nuovo ordine di un sottoinsieme visibile (es. con un filtro attivo) all'elenco completo:
+ * gli elementi visibili occupano, nel nuovo ordine, gli stessi posti che occupavano prima;
+ * quelli nascosti restano dove sono.
+ */
+export function mergeOrder(full: readonly string[], visible: readonly string[]): string[] {
+  const shown = new Set(visible);
+  const queue = [...visible];
+  return full.map((id) => (shown.has(id) ? (queue.shift() as string) : id));
+}

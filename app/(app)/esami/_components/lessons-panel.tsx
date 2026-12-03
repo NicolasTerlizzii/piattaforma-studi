@@ -2,11 +2,11 @@
 
 import { useActionState, useMemo, useRef, useState, useTransition, useEffect } from "react";
 import { Check, ClipboardPaste, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useSortable } from "@/components/sortable/use-sortable";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { dropIndex, moveItem } from "@/lib/core/reorder";
 import { parseLessonList, watchedSec } from "@/lib/core/lessons";
 import { formatClock, formatDuration } from "@/lib/core/time";
 import { addLesson, addLessonsBulk, deleteLesson, reorderLessons, setLessonCompleted, setLessonDetails, type FormState } from "../actions";
@@ -40,8 +40,6 @@ export function LessonsPanel({ examId, lessons }: { examId: string; lessons: Les
   );
 }
 
-type Drag = { id: string; from: number; to: number; dy: number; startY: number; tops: number[]; heights: number[] };
-
 /** Elenco delle lezioni riordinabile trascinando la maniglia (mouse e dito) o con le frecce da tastiera */
 function SortableLessons({ examId, lessons }: { examId: string; lessons: LessonRowData[] }) {
   const [items, setItems] = useState(lessons);
@@ -50,100 +48,42 @@ function SortableLessons({ examId, lessons }: { examId: string; lessons: LessonR
     setPrev(lessons);
     setItems(lessons);
   }
-  const [drag, setDrag] = useState<Drag | null>(null);
   const [saving, start] = useTransition();
-  const rows = useRef(new Map<string, HTMLLIElement>());
-
-  function save(next: LessonRowData[]) {
-    setItems(next);
-    start(() => reorderLessons(examId, next.map((l) => l.id)));
-  }
-
-  function onPointerDown(e: React.PointerEvent, id: string, index: number) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const tops: number[] = [];
-    const heights: number[] = [];
-    for (const l of items) {
-      const r = rows.current.get(l.id)?.getBoundingClientRect();
-      tops.push((r?.top ?? 0) + window.scrollY);
-      heights.push(r?.height ?? 0);
-    }
-    setDrag({ id, from: index, to: index, dy: 0, startY: e.clientY + window.scrollY, tops, heights });
-  }
-
-  function onPointerMove(e: React.PointerEvent) {
-    if (!drag) return;
-    // scorrimento automatico vicino ai bordi dello schermo
-    if (e.clientY < 90) window.scrollBy(0, -12);
-    else if (e.clientY > window.innerHeight - 110) window.scrollBy(0, 12);
-    const dy = e.clientY + window.scrollY - drag.startY;
-    setDrag({ ...drag, dy, to: dropIndex(drag.tops, drag.heights, drag.from, dy) });
-  }
-
-  function onPointerUp() {
-    if (!drag) return;
-    const { from, to } = drag;
-    setDrag(null);
-    if (from !== to) save(moveItem(items, from, to));
-  }
-
-  function shift(i: number): number {
-    if (!drag || i === drag.from) return 0;
-    const h = drag.heights[drag.from];
-    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -h;
-    if (drag.from > drag.to && i >= drag.to && i < drag.from) return h;
-    return 0;
-  }
+  const sortable = useSortable({
+    items,
+    getId: (l) => l.id,
+    onReorder: (next) => {
+      setItems(next);
+      start(() => reorderLessons(examId, next.map((l) => l.id)));
+    },
+  });
 
   return (
     <ol
       className={cn("divide-y divide-line rounded-[var(--radius-card)] border border-line", saving && "opacity-80")}
       aria-label="Lezioni (trascina la maniglia per riordinare)"
     >
-      {items.map((l, i) => {
-        const dragging = drag?.id === l.id;
-        return (
-          <LessonRow
-            key={l.id}
-            ref={(el) => {
-              if (el) rows.current.set(l.id, el);
-              else rows.current.delete(l.id);
-            }}
-            examId={examId}
-            lesson={l}
-            index={i + 1}
-            dragging={dragging}
-            style={
-              drag
-                ? { transform: `translateY(${dragging ? drag.dy : shift(i)}px)`, transition: dragging ? "none" : "transform 150ms" }
-                : undefined
-            }
-            handle={
-              <button
-                type="button"
-                aria-label={`Sposta "${l.title}" (posizione ${i + 1} di ${items.length}): trascina o usa le frecce`}
-                onPointerDown={(e) => onPointerDown(e, l.id, i)}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={() => setDrag(null)}
-                onKeyDown={(e) => {
-                  const to = e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 : null;
-                  if (to === null || to < 0 || to >= items.length) return;
-                  e.preventDefault();
-                  save(moveItem(items, i, to));
-                  requestAnimationFrame(() => rows.current.get(l.id)?.querySelector<HTMLButtonElement>("[data-handle]")?.focus());
-                }}
-                data-handle
-                className="-ml-2 grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:text-white active:cursor-grabbing"
-              >
-                <GripVertical className="size-4" />
-              </button>
-            }
-          />
-        );
-      })}
+      {items.map((l, i) => (
+        <LessonRow
+          key={l.id}
+          ref={sortable.rowRef(l.id)}
+          examId={examId}
+          lesson={l}
+          index={i + 1}
+          dragging={sortable.draggingId === l.id}
+          style={sortable.rowStyle(i)}
+          handle={
+            <button
+              type="button"
+              aria-label={`Sposta "${l.title}" (posizione ${i + 1} di ${items.length}): trascina o usa le frecce`}
+              {...sortable.handleProps(i)}
+              className="-ml-2 grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:text-white active:cursor-grabbing"
+            >
+              <GripVertical className="size-4" />
+            </button>
+          }
+        />
+      ))}
     </ol>
   );
 }

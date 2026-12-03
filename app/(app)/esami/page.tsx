@@ -11,6 +11,7 @@ import { ProgressTrack } from "@/components/ui/progress-track";
 import { Star } from "@/components/ui/star";
 import { careerSummary, formatDecimal } from "@/lib/core/career";
 import { todayInZone } from "@/lib/core/dates";
+import { examColumnsOrDefault } from "@/lib/core/exam-columns";
 import { examProgress } from "@/lib/core/lessons";
 import { cn } from "@/lib/cn";
 import { ExamCard, type ExamCardData } from "./_components/exam-card";
@@ -44,7 +45,7 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
   const today = todayInZone(profile.timezone);
 
   const [examsRes, lessonsRes, sessionsRes] = await Promise.all([
-    supabase.from("exams").select("*").order("year", { nullsFirst: false }).order("created_at"),
+    supabase.from("exams").select("*").order("position").order("created_at"),
     supabase.from("lessons").select("exam_id, duration_sec, progress_sec, completed_at"),
     supabase.from("exam_sessions").select("exam_id, date, is_target").gte("date", today).is("outcome", null).order("date"),
   ]);
@@ -69,7 +70,8 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
         nextSession: nextByExam.get(e.id) ?? null,
       };
     });
-  const byYear = Map.groupBy(cards, (c) => c.year);
+  // Schede divise per anno (in ordine di anno); dentro ogni anno vale l'ordine personale
+  const byYear = [...Map.groupBy(cards, (c) => c.year).entries()].sort(([a], [b]) => (a ?? 99) - (b ?? 99));
 
   return (
     <>
@@ -151,12 +153,12 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
       ) : cards.length === 0 ? (
         <p className="text-sm text-muted">Nessun esame in questo filtro.</p>
       ) : view === "kanban" ? (
-        <ExamKanban exams={cards} />
+        <ExamKanban exams={cards} allIds={exams.map((e) => e.id)} />
       ) : view === "lista" ? (
-        <ExamList exams={cards} />
+        <ExamList exams={cards} allIds={exams.map((e) => e.id)} columns={examColumnsOrDefault(profile.exam_list_columns)} />
       ) : (
         <div className="space-y-8">
-          {[...byYear.entries()].map(([year, list]) => (
+          {byYear.map(([year, list]) => (
             <section key={year ?? "x"} aria-labelledby={`anno-${year ?? "x"}`}>
               <h2 id={`anno-${year ?? "x"}`} className="mb-3 flex items-baseline gap-2 text-lg font-extrabold">
                 {year ? `${year}° anno` : "Senza anno"}

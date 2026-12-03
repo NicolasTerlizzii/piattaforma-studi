@@ -42,16 +42,25 @@ export function StatusSelect({
   onChange,
   variant = "field",
   className,
+  onMoveUp,
+  onMoveDown,
 }: {
   exam: StatusExam;
   onChange: (status: ExamStatus) => void;
   variant?: "field" | "icon";
   className?: string;
+  /** voci extra "Sposta su/giù" (riordino dentro la colonna del Kanban) */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }) {
   const select = (
     <select
       value={exam.status}
-      onChange={(e) => onChange(e.target.value as ExamStatus)}
+      onChange={(e) => {
+        if (e.target.value === "__su") return onMoveUp?.();
+        if (e.target.value === "__giu") return onMoveDown?.();
+        onChange(e.target.value as ExamStatus);
+      }}
       aria-label={variant === "icon" ? `Sposta ${exam.name} in…` : `Stato di ${exam.name}`}
       className={
         variant === "icon"
@@ -69,6 +78,12 @@ export function StatusSelect({
           {STATUS_LABEL[s]}
         </option>
       ))}
+      {(onMoveUp || onMoveDown) && (
+        <optgroup label="Ordine nella colonna">
+          {onMoveUp && <option value="__su">↑ Sposta su</option>}
+          {onMoveDown && <option value="__giu">↓ Sposta giù</option>}
+        </optgroup>
+      )}
     </select>
   );
   if (variant === "field") return select;

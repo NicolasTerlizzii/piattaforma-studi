@@ -11,6 +11,7 @@ import {
   parseSessionForm,
   parseTaskForm,
 } from "@/lib/core/exam-form";
+import { parseExamColumns } from "@/lib/core/exam-columns";
 import { isExamStatus } from "@/lib/core/exam-status";
 import { parseLessonList } from "@/lib/core/lessons";
 import { invalidatePlans } from "@/lib/plans";
@@ -43,9 +44,11 @@ export async function createExam(_: FormState, f: FormData): Promise<FormState> 
   if (!parsed.ok) return { error: parsed.error };
   const v = parsed.value;
   const { supabase } = await requireUser();
+  // il nuovo esame va in fondo all'ordine personale
+  const { data: last } = await supabase.from("exams").select("position").order("position", { ascending: false }).limit(1);
   const { data, error } = await supabase
     .from("exams")
-    .insert({ ...v, honors: false })
+    .insert({ ...v, honors: false, position: (last?.[0]?.position ?? -1) + 1 })
     .select("id")
     .single();
   if (error || !data) return { error: GENERIC };
@@ -70,6 +73,23 @@ export async function deleteExam(examId: string) {
   await supabase.from("exams").delete().eq("id", examId);
   await refresh();
   redirect("/esami");
+}
+
+/** Salva l'ordine personale degli esami (Lista e Kanban) */
+export async function reorderExams(orderedIds: string[]) {
+  if (!Array.isArray(orderedIds) || orderedIds.length > 500 || !orderedIds.every((id) => typeof id === "string" && UUID.test(id))) return;
+  const { supabase } = await requireUser();
+  await supabase.rpc("reorder_exams", { p_ids: orderedIds });
+  revalidatePath("/esami");
+}
+
+/** Colonne visibili della Lista, nell'ordine scelto */
+export async function setExamListColumns(columns: string[]) {
+  const parsed = parseExamColumns(columns);
+  if (!parsed) return;
+  const { supabase, userId } = await requireUser();
+  await supabase.from("profiles").update({ exam_list_columns: parsed }).eq("id", userId);
+  revalidatePath("/esami");
 }
 
 // ───────────── Lezioni ─────────────

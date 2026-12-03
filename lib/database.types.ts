@@ -310,6 +310,7 @@ export type Database = {
           name: string
           optional: boolean
           passed_on: string | null
+          position: number
           semester: number | null
           speed: number
           status: Database["public"]["Enums"]["exam_status"]
@@ -329,6 +330,7 @@ export type Database = {
           name: string
           optional?: boolean
           passed_on?: string | null
+          position?: number
           semester?: number | null
           speed?: number
           status?: Database["public"]["Enums"]["exam_status"]
@@ -348,6 +350,7 @@ export type Database = {
           name?: string
           optional?: boolean
           passed_on?: string | null
+          position?: number
           semester?: number | null
           speed?: number
           status?: Database["public"]["Enums"]["exam_status"]
@@ -683,6 +686,7 @@ export type Database = {
           default_lesson_minutes: number
           default_speed: number
           display_name: string | null
+          exam_list_columns: string[]
           flashcards_new_per_day: number
           id: string
           onboarded: boolean
@@ -704,6 +708,7 @@ export type Database = {
           default_lesson_minutes?: number
           default_speed?: number
           display_name?: string | null
+          exam_list_columns?: string[]
           flashcards_new_per_day?: number
           id: string
           onboarded?: boolean
@@ -725,6 +730,7 @@ export type Database = {
           default_lesson_minutes?: number
           default_speed?: number
           display_name?: string | null
+          exam_list_columns?: string[]
           flashcards_new_per_day?: number
           id?: string
           onboarded?: boolean
@@ -866,6 +872,10 @@ export type Database = {
     }
     Functions: {
       calendar_feed: { Args: { p_token: string }; Returns: Json }
+      reorder_exams: {
+        Args: { p_ids: string[] }
+        Returns: undefined
+      }
       reorder_lessons: { Args: { p_exam: string; p_ids: string[] }; Returns: undefined }
     }
     Enums: {
