@@ -54,7 +54,7 @@ export async function saveStudySession(input: SaveSessionInput): Promise<{ error
       }
     }
   }
-  if (examId) await supabase.from("exams").update({ status: "in_corso" }).eq("id", examId).eq("status", "da_iniziare");
+  if (examId) await supabase.from("exams").update({ status: "in_preparazione" }).eq("id", examId).eq("status", "da_preparare");
   if (input.planItemId && UUID.test(input.planItemId) && input.lesson?.type !== "progress") {
     await supabase.from("plan_items").update({ completed_at: new Date().toISOString() }).eq("id", input.planItemId);
   }

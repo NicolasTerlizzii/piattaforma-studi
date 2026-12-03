@@ -65,15 +65,18 @@ export function parseLessonForm(f: FormData): Result<{ title: string; durationSe
 }
 
 /** Modifica di una lezione: durata (facoltativa) e minuto raggiunto (facoltativo, richiede la durata) */
-export function parseLessonDetails(f: FormData): Result<{ durationSec: number | null; progressSec: number }> {
+/** Modifica di una lezione: titolo (se presente nel modulo), durata e minuto raggiunto */
+export function parseLessonDetails(f: FormData): Result<{ title: string | null; durationSec: number | null; progressSec: number }> {
+  const title = f.has("title") ? str(f, "title") : null;
+  if (title !== null && (!title || title.length > 300)) return { ok: false, error: "Inserisci il titolo della lezione (max 300 caratteri)." };
   const d = optionalDuration(str(f, "duration"));
   if (!d.ok) return d;
   const rawProgress = str(f, "progress");
-  if (!rawProgress) return { ok: true, value: { durationSec: d.value, progressSec: 0 } };
+  if (!rawProgress) return { ok: true, value: { title, durationSec: d.value, progressSec: 0 } };
   if (d.value === null) return { ok: false, error: "Inserisci prima la durata della lezione." };
   const p = parseProgress(rawProgress, d.value);
   if (p === null) return { ok: false, error: "Minuto non valido (es. 40 o 0:40:00)." };
-  return { ok: true, value: { durationSec: d.value, progressSec: p } };
+  return { ok: true, value: { title, durationSec: d.value, progressSec: p } };
 }
 
 export type SessionInput = {

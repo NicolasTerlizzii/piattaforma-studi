@@ -51,7 +51,7 @@ export default async function PlannerPage({ searchParams }: PageProps<"/pianific
       .lte("date", rangeTo)
       .order("date")
       .order("position"),
-    supabase.from("exams").select("id, name").eq("kind", "esame").neq("status", "superato").order("year").order("name"),
+    supabase.from("exams").select("id, name").eq("kind", "esame").neq("status", "sostenuto").order("year").order("name"),
     supabase
       .from("exam_sessions")
       .select("id, exam_id, date, location, start_time")

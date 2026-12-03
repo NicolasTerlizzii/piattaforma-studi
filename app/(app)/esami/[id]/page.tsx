@@ -4,6 +4,7 @@ import { Layers, Pencil } from "lucide-react";
 import { getProfile, requireUser } from "@/lib/auth";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ExamStatusPicker } from "@/components/exams/status-control";
 import { ChipLink } from "@/components/ui/chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { ProgressTrack } from "@/components/ui/progress-track";
@@ -40,7 +41,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
 
   const isIdoneita = exam.kind === "idoneita";
   const tabs = isIdoneita ? TABS.filter((t) => t.key === "esito" || t.key === "appelli") : TABS;
-  const fallback: Tab = isIdoneita ? "esito" : exam.status === "superato" ? "esito" : "lezioni";
+  const fallback: Tab = isIdoneita ? "esito" : exam.status === "sostenuto" ? "esito" : "lezioni";
   const tab: Tab = tabs.find((t) => t.key === scheda)?.key ?? fallback;
 
   const [lessonsRes, sessionsRes, tasksRes, cardsRes] = await Promise.all([
@@ -63,7 +64,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
   const remainingStudy = studyMinutes(progress.remainingSec, exam.speed, exam.coefficient) + openTaskMin;
   const target = sessions.find((s) => s.is_target && !s.outcome && s.date >= today);
   const nextSession = sessions.find((s) => !s.outcome && s.date >= today);
-  const tone = exam.status === "superato" ? "outline" : isNeonColor(exam.color) ? exam.color : "yellow";
+  const tone = exam.status === "sostenuto" ? "outline" : isNeonColor(exam.color) ? exam.color : "yellow";
 
   return (
     <>
@@ -87,6 +88,10 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
           </div>
         }
       />
+
+      <div className="-mt-2 mb-5">
+        <ExamStatusPicker exam={{ id: exam.id, name: exam.name, status: exam.status, kind: exam.kind }} />
+      </div>
 
       {!isIdoneita && (
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
@@ -155,7 +160,7 @@ export default async function ExamPage({ params, searchParams }: PageProps<"/esa
           <OutcomePanel
             examId={id}
             kind={exam.kind}
-            passed={exam.status === "superato"}
+            passed={exam.status === "sostenuto"}
             grade={exam.grade}
             honors={exam.honors}
             passedOn={exam.passed_on}

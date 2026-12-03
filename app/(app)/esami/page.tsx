@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
+import { cookies } from "next/headers";
+import { Columns3, LayoutGrid, List, Plus } from "lucide-react";
 import { getProfile, requireUser } from "@/lib/auth";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,7 +11,12 @@ import { Star } from "@/components/ui/star";
 import { careerSummary, formatDecimal } from "@/lib/core/career";
 import { todayInZone } from "@/lib/core/dates";
 import { examProgress } from "@/lib/core/lessons";
+import { cn } from "@/lib/cn";
 import { ExamCard, type ExamCardData } from "./_components/exam-card";
+import { ExamKanban } from "./_components/exam-kanban";
+import { ExamList } from "./_components/exam-list";
+import { VIEWS, type ExamView, type ViewExam } from "./_components/exam-views";
+import { RememberView } from "./_components/remember-view";
 
 export const metadata: Metadata = { title: "Esami" };
 
@@ -21,8 +27,17 @@ const FILTERS = [
 ] as const;
 
 export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
-  const { filtro } = await searchParams;
+  const { filtro, vista } = await searchParams;
   const filter = FILTERS.find((f) => f.key === filtro)?.key ?? "tutti";
+  const savedView = (await cookies()).get("esami_vista")?.value;
+  const view: ExamView = VIEWS.find((v) => v.key === vista)?.key ?? VIEWS.find((v) => v.key === savedView)?.key ?? "schede";
+  const href = (f: string, v: ExamView) => {
+    const q = new URLSearchParams();
+    if (f !== "tutti") q.set("filtro", f);
+    if (v !== "schede") q.set("vista", v);
+    const qs = q.toString();
+    return qs ? `/esami?${qs}` : "/esami";
+  };
   const profile = await getProfile();
   const { supabase } = await requireUser();
   const today = todayInZone(profile.timezone);
@@ -41,11 +56,17 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
   for (const s of sessionsRes.data ?? []) if (s.is_target) nextByExam.set(s.exam_id, s.date);
   for (const s of sessionsRes.data ?? []) if (!nextByExam.has(s.exam_id)) nextByExam.set(s.exam_id, s.date);
 
-  const cards: (ExamCardData & { year: number | null })[] = exams
-    .filter((e) => (filter === "superati" ? e.status === "superato" : filter === "da-sostenere" ? e.status !== "superato" : true))
+  const cards: (ExamCardData & ViewExam)[] = exams
+    .filter((e) => (filter === "superati" ? e.status === "sostenuto" : filter === "da-sostenere" ? e.status !== "sostenuto" : true))
     .map((e) => {
       const lessons = lessonsByExam.get(e.id) ?? [];
-      return { ...e, progress: examProgress(lessons).ratio, lessonCount: lessons.length, nextSession: nextByExam.get(e.id) ?? null };
+      return {
+        ...e,
+        progress: examProgress(lessons).ratio,
+        lessonCount: lessons.length,
+        videoSec: lessons.reduce((a, l) => a + (l.duration_sec ?? 0), 0),
+        nextSession: nextByExam.get(e.id) ?? null,
+      };
     });
   const byYear = Map.groupBy(cards, (c) => c.year);
 
@@ -89,13 +110,31 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
         </Card>
       </div>
 
-      <nav aria-label="Filtra esami" className="mb-5 flex gap-2">
-        {FILTERS.map((f) => (
-          <ChipLink key={f.key} href={f.key === "tutti" ? "/esami" : `/esami?filtro=${f.key}`} active={filter === f.key}>
-            {f.label}
-          </ChipLink>
-        ))}
-      </nav>
+      <RememberView view={view} />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Filtra esami" className="flex flex-wrap gap-2">
+          {FILTERS.map((f) => (
+            <ChipLink key={f.key} href={href(f.key, view)} active={filter === f.key}>
+              {f.label}
+            </ChipLink>
+          ))}
+        </nav>
+        <nav aria-label="Vista" className="flex rounded-full border border-line p-0.5">
+          {VIEWS.map((v) => {
+            const Icon = { schede: LayoutGrid, kanban: Columns3, lista: List }[v.key];
+            return (
+              <ChipLink
+                key={v.key}
+                href={href(filter, v.key)}
+                active={view === v.key}
+                className={cn("gap-1.5", view !== v.key && "bg-transparent text-ink hover:bg-surface-2")}
+              >
+                <Icon className="size-3.5" /> {v.label}
+              </ChipLink>
+            );
+          })}
+        </nav>
+      </div>
 
       {exams.length === 0 ? (
         <Card tone="outline" className="text-center">
@@ -107,6 +146,10 @@ export default async function ExamsPage({ searchParams }: PageProps<"/esami">) {
         </Card>
       ) : cards.length === 0 ? (
         <p className="text-sm text-muted">Nessun esame in questo filtro.</p>
+      ) : view === "kanban" ? (
+        <ExamKanban exams={cards} />
+      ) : view === "lista" ? (
+        <ExamList exams={cards} />
       ) : (
         <div className="space-y-8">
           {[...byYear.entries()].map(([year, list]) => (

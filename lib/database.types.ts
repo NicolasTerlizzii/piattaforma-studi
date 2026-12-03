@@ -866,6 +866,7 @@ export type Database = {
     }
     Functions: {
       calendar_feed: { Args: { p_token: string }; Returns: Json }
+      reorder_lessons: { Args: { p_exam: string; p_ids: string[] }; Returns: undefined }
     }
     Enums: {
       card_source: "manuale" | "importata" | "ai"
@@ -873,7 +874,7 @@ export type Database = {
       event_kind: "studio" | "promemoria" | "impegno"
       deadline_category: "tassa" | "isee" | "borsa" | "piano_studi" | "altro"
       exam_kind: "esame" | "idoneita"
-      exam_status: "da_iniziare" | "in_corso" | "superato"
+      exam_status: "da_preparare" | "in_preparazione" | "da_prenotare" | "prenotato" | "sostenuto"
       notification_kind: "d30" | "d7"
       plan_item_kind: "lezione" | "attivita" | "ripasso"
       session_outcome: "superato" | "non_superato" | "ritirato"
@@ -993,7 +994,7 @@ export const Constants = {
       event_kind: ["studio", "promemoria", "impegno"],
       deadline_category: ["tassa", "isee", "borsa", "piano_studi", "altro"],
       exam_kind: ["esame", "idoneita"],
-      exam_status: ["da_iniziare", "in_corso", "superato"],
+      exam_status: ["da_preparare", "in_preparazione", "da_prenotare", "prenotato", "sostenuto"],
       notification_kind: ["d30", "d7"],
       plan_item_kind: ["lezione", "attivita", "ripasso"],
       session_outcome: ["superato", "non_superato", "ritirato"],

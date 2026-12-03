@@ -89,7 +89,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
     if (!exam) continue;
     const own = sessions.filter((s) => s.exam_id === p.exam_id);
     const session =
-      own.find((s) => s.id === p.target_session_id) ?? own.find((s) => s.is_target) ?? (exam.status === "superato" ? undefined : own[0]);
+      own.find((s) => s.id === p.target_session_id) ?? own.find((s) => s.is_target) ?? (exam.status === "sostenuto" ? undefined : own[0]);
     const nextDate = session ? (own.find((s) => s.date > session.date)?.date ?? null) : null;
     infos.push({
       planId: p.id,
@@ -105,7 +105,7 @@ export async function syncPlans(force = false): Promise<{ plans: PlanInfo[]; rec
       pace: toPace(p.pace_mode, p.pace_value),
       feasibility: null,
     });
-    if (!session || exam.status === "superato") continue;
+    if (!session || exam.status === "sostenuto") continue;
     inputs.push({
       planId: p.id,
       examId: p.exam_id,

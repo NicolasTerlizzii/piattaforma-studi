@@ -41,9 +41,9 @@ export default async function FlashcardsPage() {
       const q = queue.filter((c) => c.exam_id === e.id).length;
       return { ...e, counts: deckCounts(own, today), queue: q };
     })
-    .sort((a, b) => b.counts.total - a.counts.total || (a.status === "superato" ? 1 : 0) - (b.status === "superato" ? 1 : 0));
+    .sort((a, b) => b.counts.total - a.counts.total || (a.status === "sostenuto" ? 1 : 0) - (b.status === "sostenuto" ? 1 : 0));
   const withCards = decks.filter((d) => d.counts.total > 0);
-  const empty = decks.filter((d) => d.counts.total === 0 && d.status !== "superato");
+  const empty = decks.filter((d) => d.counts.total === 0 && d.status !== "sostenuto");
 
   return (
     <>

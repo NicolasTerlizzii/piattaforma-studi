@@ -117,7 +117,7 @@ export async function confirmAssistantProposal(p: Proposal): Promise<{ ok?: stri
           .eq("id", l.id);
         if (error) return { error: "Non sono riuscito a salvare." };
       }
-      await supabase.from("exams").update({ status: "in_corso" }).eq("id", p.examId).eq("status", "da_iniziare");
+      await supabase.from("exams").update({ status: "in_preparazione" }).eq("id", p.examId).eq("status", "da_preparare");
       break;
     }
     case "durate": {

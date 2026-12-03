@@ -99,7 +99,7 @@ export async function setPlanItemDone(itemId: string, done: boolean) {
     if (!count) await supabase.from("tasks").update({ completed_at: now }).eq("id", item.task_id);
   }
   if (done && item.plans?.exam_id) {
-    await supabase.from("exams").update({ status: "in_corso" }).eq("id", item.plans.exam_id).eq("status", "da_iniziare");
+    await supabase.from("exams").update({ status: "in_preparazione" }).eq("id", item.plans.exam_id).eq("status", "da_preparare");
   }
   if (item.kind !== "ripasso") await invalidatePlans();
   refresh();

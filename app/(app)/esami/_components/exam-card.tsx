@@ -3,14 +3,16 @@ import { Card } from "@/components/ui/card";
 import { ProgressTrack } from "@/components/ui/progress-track";
 import { isNeonColor } from "@/lib/colors";
 import { formatShortDate } from "@/lib/core/dates";
+import { STATUS_LABEL, type ExamStatus } from "@/lib/core/exam-status";
 
 export type ExamCardData = {
   id: string;
   name: string;
   cfu: number;
   color: string;
-  status: "da_iniziare" | "in_corso" | "superato";
+  status: ExamStatus;
   kind: "esame" | "idoneita";
+  year: number | null;
   optional: boolean;
   grade: number | null;
   honors: boolean;
@@ -19,14 +21,9 @@ export type ExamCardData = {
   nextSession: string | null;
 };
 
-const STATUS: Record<ExamCardData["status"], string> = {
-  da_iniziare: "Da iniziare",
-  in_corso: "In corso",
-  superato: "Superato",
-};
 
 export function ExamCard({ exam }: { exam: ExamCardData }) {
-  const passed = exam.status === "superato";
+  const passed = exam.status === "sostenuto";
   const tone = passed ? "outline" : isNeonColor(exam.color) ? exam.color : "yellow";
   return (
     <Link href={`/esami/${exam.id}`} className="group block">
@@ -42,7 +39,8 @@ export function ExamCard({ exam }: { exam: ExamCardData }) {
           )}
         </div>
         <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-          <span className={passed ? "text-muted" : "opacity-70"}>{passed ? `${exam.cfu} CFU` : STATUS[exam.status]}</span>
+          <span className={passed ? "text-muted" : "opacity-70"}>{passed ? `${exam.cfu} CFU` : STATUS_LABEL[exam.status]}</span>
+          {exam.year && <Badge passed={passed}>{exam.year}° anno</Badge>}
           {exam.kind === "idoneita" && <Badge passed={passed}>Idoneità</Badge>}
           {exam.optional && <Badge passed={passed}>Facoltativo</Badge>}
           {!passed && exam.nextSession && <Badge passed={passed}>Appello {formatShortDate(exam.nextSession)}</Badge>}

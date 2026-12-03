@@ -1,14 +1,15 @@
 "use client";
 
 import { useActionState, useMemo, useRef, useState, useTransition, useEffect } from "react";
-import { Check, ClipboardPaste, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ClipboardPaste, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
+import { dropIndex, moveItem } from "@/lib/core/reorder";
 import { parseLessonList, watchedSec } from "@/lib/core/lessons";
 import { formatClock, formatDuration } from "@/lib/core/time";
-import { addLesson, addLessonsBulk, deleteLesson, setLessonCompleted, setLessonDetails, type FormState } from "../actions";
+import { addLesson, addLessonsBulk, deleteLesson, reorderLessons, setLessonCompleted, setLessonDetails, type FormState } from "../actions";
 import { FormMessage } from "./form-message";
 
 export type LessonRowData = {
@@ -34,14 +35,116 @@ export function LessonsPanel({ examId, lessons }: { examId: string; lessons: Les
       {mode === "one" && <AddLessonForm examId={examId} />}
       {mode === "bulk" && <BulkLessonForm examId={examId} onDone={() => setMode("none")} />}
 
-      {lessons.length > 0 && (
-        <ol className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line">
-          {lessons.map((l, i) => (
-            <LessonRow key={l.id} examId={examId} lesson={l} index={i + 1} />
-          ))}
-        </ol>
-      )}
+      {lessons.length > 0 && <SortableLessons examId={examId} lessons={lessons} />}
     </div>
+  );
+}
+
+type Drag = { id: string; from: number; to: number; dy: number; startY: number; tops: number[]; heights: number[] };
+
+/** Elenco delle lezioni riordinabile trascinando la maniglia (mouse e dito) o con le frecce da tastiera */
+function SortableLessons({ examId, lessons }: { examId: string; lessons: LessonRowData[] }) {
+  const [items, setItems] = useState(lessons);
+  const [prev, setPrev] = useState(lessons);
+  if (lessons !== prev) {
+    setPrev(lessons);
+    setItems(lessons);
+  }
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [saving, start] = useTransition();
+  const rows = useRef(new Map<string, HTMLLIElement>());
+
+  function save(next: LessonRowData[]) {
+    setItems(next);
+    start(() => reorderLessons(examId, next.map((l) => l.id)));
+  }
+
+  function onPointerDown(e: React.PointerEvent, id: string, index: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const tops: number[] = [];
+    const heights: number[] = [];
+    for (const l of items) {
+      const r = rows.current.get(l.id)?.getBoundingClientRect();
+      tops.push((r?.top ?? 0) + window.scrollY);
+      heights.push(r?.height ?? 0);
+    }
+    setDrag({ id, from: index, to: index, dy: 0, startY: e.clientY + window.scrollY, tops, heights });
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    if (!drag) return;
+    // scorrimento automatico vicino ai bordi dello schermo
+    if (e.clientY < 90) window.scrollBy(0, -12);
+    else if (e.clientY > window.innerHeight - 110) window.scrollBy(0, 12);
+    const dy = e.clientY + window.scrollY - drag.startY;
+    setDrag({ ...drag, dy, to: dropIndex(drag.tops, drag.heights, drag.from, dy) });
+  }
+
+  function onPointerUp() {
+    if (!drag) return;
+    const { from, to } = drag;
+    setDrag(null);
+    if (from !== to) save(moveItem(items, from, to));
+  }
+
+  function shift(i: number): number {
+    if (!drag || i === drag.from) return 0;
+    const h = drag.heights[drag.from];
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -h;
+    if (drag.from > drag.to && i >= drag.to && i < drag.from) return h;
+    return 0;
+  }
+
+  return (
+    <ol
+      className={cn("divide-y divide-line rounded-[var(--radius-card)] border border-line", saving && "opacity-80")}
+      aria-label="Lezioni (trascina la maniglia per riordinare)"
+    >
+      {items.map((l, i) => {
+        const dragging = drag?.id === l.id;
+        return (
+          <LessonRow
+            key={l.id}
+            ref={(el) => {
+              if (el) rows.current.set(l.id, el);
+              else rows.current.delete(l.id);
+            }}
+            examId={examId}
+            lesson={l}
+            index={i + 1}
+            dragging={dragging}
+            style={
+              drag
+                ? { transform: `translateY(${dragging ? drag.dy : shift(i)}px)`, transition: dragging ? "none" : "transform 150ms" }
+                : undefined
+            }
+            handle={
+              <button
+                type="button"
+                aria-label={`Sposta "${l.title}" (posizione ${i + 1} di ${items.length}): trascina o usa le frecce`}
+                onPointerDown={(e) => onPointerDown(e, l.id, i)}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={() => setDrag(null)}
+                onKeyDown={(e) => {
+                  const to = e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 : null;
+                  if (to === null || to < 0 || to >= items.length) return;
+                  e.preventDefault();
+                  save(moveItem(items, i, to));
+                  requestAnimationFrame(() => rows.current.get(l.id)?.querySelector<HTMLButtonElement>("[data-handle]")?.focus());
+                }}
+                data-handle
+                className="-ml-2 grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:text-white active:cursor-grabbing"
+              >
+                <GripVertical className="size-4" />
+              </button>
+            }
+          />
+        );
+      })}
+    </ol>
   );
 }
 
@@ -133,7 +236,23 @@ function BulkLessonForm({ examId, onDone }: { examId: string; onDone: () => void
   );
 }
 
-function LessonRow({ examId, lesson, index }: { examId: string; lesson: LessonRowData; index: number }) {
+function LessonRow({
+  examId,
+  lesson,
+  index,
+  handle,
+  dragging,
+  style,
+  ref,
+}: {
+  examId: string;
+  lesson: LessonRowData;
+  index: number;
+  handle: React.ReactNode;
+  dragging: boolean;
+  style?: React.CSSProperties;
+  ref: React.Ref<HTMLLIElement>;
+}) {
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
   const done = Boolean(lesson.completed_at);
@@ -141,8 +260,17 @@ function LessonRow({ examId, lesson, index }: { examId: string; lesson: LessonRo
   const partial = !done && watched > 0 && lesson.duration_sec !== null;
 
   return (
-    <li className={cn("bg-black px-4 py-3", pending && "opacity-60")}>
+    <li
+      ref={ref}
+      style={style}
+      className={cn(
+        "relative bg-black px-4 py-3 first:rounded-t-[var(--radius-card)] last:rounded-b-[var(--radius-card)]",
+        pending && "opacity-60",
+        dragging && "z-10 rounded-2xl bg-surface-2 shadow-2xl ring-2 ring-neon-yellow",
+      )}
+    >
       <div className="flex items-center gap-3">
+        {handle}
         <button
           type="button"
           role="checkbox"
@@ -175,16 +303,15 @@ function LessonRow({ examId, lesson, index }: { examId: string; lesson: LessonRo
             </div>
           )}
         </div>
-        {(!done || lesson.duration_sec === null) && (
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            aria-label={`Modifica durata e minuto di "${lesson.title}"`}
-            className="grid size-9 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-white"
-          >
-            {editing ? <X className="size-4" /> : <Pencil className="size-4" />}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          aria-label={`Modifica "${lesson.title}"`}
+          aria-expanded={editing}
+          className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-white"
+        >
+          {editing ? <X className="size-4" /> : <Pencil className="size-4" />}
+        </button>
         <button
           type="button"
           disabled={pending}
@@ -192,7 +319,7 @@ function LessonRow({ examId, lesson, index }: { examId: string; lesson: LessonRo
             if (window.confirm(`Eliminare "${lesson.title}"?`)) start(() => deleteLesson(examId, lesson.id));
           }}
           aria-label={`Elimina "${lesson.title}"`}
-          className="grid size-9 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-neon-pink"
+          className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-neon-pink"
         >
           <Trash2 className="size-4" />
         </button>
@@ -209,7 +336,11 @@ function DetailsForm({ examId, lesson, done, onDone }: { examId: string; lesson:
     return r;
   }, undefined);
   return (
-    <form action={action} className="mt-3 flex flex-wrap items-end gap-2 pl-11">
+    <form action={action} className="mt-3 flex flex-wrap items-end gap-2 sm:pl-16">
+      <label className="flex w-full flex-col gap-1 text-xs text-muted">
+        Titolo
+        <Input name="title" defaultValue={lesson.title} required maxLength={300} className="h-10 text-sm" autoFocus />
+      </label>
       <label className="flex flex-col gap-1 text-xs text-muted">
         Durata
         <Input
@@ -217,7 +348,6 @@ function DetailsForm({ examId, lesson, done, onDone }: { examId: string; lesson:
           defaultValue={lesson.duration_sec ? formatClock(lesson.duration_sec) : ""}
           placeholder="1:05:00"
           className="h-10 w-28"
-          autoFocus
         />
       </label>
       {!done && (

@@ -15,7 +15,7 @@ export default async function TimerPage({ searchParams }: PageProps<"/timer">) {
   const pick = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
 
   const [examsRes, lessonsRes, sessionsRes] = await Promise.all([
-    supabase.from("exams").select("id, name, color").eq("kind", "esame").neq("status", "superato").order("year").order("name"),
+    supabase.from("exams").select("id, name, color").eq("kind", "esame").neq("status", "sostenuto").order("year").order("name"),
     supabase
       .from("lessons")
       .select("id, exam_id, title, duration_sec, progress_sec")

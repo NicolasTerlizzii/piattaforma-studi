@@ -1,6 +1,8 @@
+import type { ExamStatus } from "./exam-status";
+
 export type CareerExam = {
   cfu: number;
-  status: "da_iniziare" | "in_corso" | "superato";
+  status: ExamStatus;
   kind: "esame" | "idoneita";
   grade: number | null;
   honors: boolean;
@@ -11,7 +13,7 @@ export function weightedAverage(exams: CareerExam[]): number | null {
   let weighted = 0;
   let cfu = 0;
   for (const e of exams) {
-    if (e.kind !== "esame" || e.status !== "superato" || e.grade === null) continue;
+    if (e.kind !== "esame" || e.status !== "sostenuto" || e.grade === null) continue;
     weighted += e.grade * e.cfu;
     cfu += e.cfu;
   }
@@ -36,7 +38,7 @@ export type CareerSummary = {
 };
 
 export function careerSummary(exams: CareerExam[], totalCfu: number): CareerSummary {
-  const passed = exams.filter((e) => e.status === "superato");
+  const passed = exams.filter((e) => e.status === "sostenuto");
   const earnedCfu = passed.reduce((a, e) => a + e.cfu, 0);
   const average = weightedAverage(exams);
   return {

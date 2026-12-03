@@ -11,8 +11,11 @@ import {
   parseSessionForm,
   parseTaskForm,
 } from "@/lib/core/exam-form";
+import { isExamStatus } from "@/lib/core/exam-status";
 import { parseLessonList } from "@/lib/core/lessons";
 import { invalidatePlans } from "@/lib/plans";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -30,7 +33,7 @@ async function refresh(examId?: string) {
 /** Porta l'esame "in corso" alla prima attività di studio */
 async function markStarted(examId: string) {
   const { supabase } = await requireUser();
-  await supabase.from("exams").update({ status: "in_corso" }).eq("id", examId).eq("status", "da_iniziare");
+  await supabase.from("exams").update({ status: "in_preparazione" }).eq("id", examId).eq("status", "da_preparare");
 }
 
 // ───────────── Esame ─────────────
@@ -119,12 +122,13 @@ export async function setLessonCompleted(examId: string, lessonId: string, compl
 export async function setLessonDetails(examId: string, lessonId: string, _: FormState, f: FormData): Promise<FormState> {
   const parsed = parseLessonDetails(f);
   if (!parsed.ok) return { error: parsed.error };
-  const { durationSec, progressSec } = parsed.value;
+  const { title, durationSec, progressSec } = parsed.value;
   const done = durationSec !== null && progressSec >= durationSec;
   const { supabase } = await requireUser();
   const { error } = await supabase
     .from("lessons")
     .update({
+      ...(title ? { title } : {}),
       duration_sec: durationSec,
       progress_sec: progressSec,
       ...(done ? { completed_at: new Date().toISOString() } : {}),
@@ -134,6 +138,14 @@ export async function setLessonDetails(examId: string, lessonId: string, _: Form
   if (progressSec > 0) await markStarted(examId);
   await refresh(examId);
   return { ok: done ? "Lezione completata." : "Salvato." };
+}
+
+/** Nuovo ordine delle lezioni (tutti gli id dell'esame, nell'ordine voluto) */
+export async function reorderLessons(examId: string, orderedIds: string[]) {
+  if (!Array.isArray(orderedIds) || orderedIds.length > 2000 || !orderedIds.every((id) => typeof id === "string" && UUID.test(id))) return;
+  const { supabase } = await requireUser();
+  await supabase.rpc("reorder_lessons", { p_exam: examId, p_ids: orderedIds });
+  await refresh(examId);
 }
 
 export async function deleteLesson(examId: string, lessonId: string) {
@@ -197,6 +209,16 @@ export async function setTaskCompleted(examId: string, taskId: string, completed
   await refresh(examId);
 }
 
+export async function updateTask(examId: string, taskId: string, _: FormState, f: FormData): Promise<FormState> {
+  const parsed = parseTaskForm(f);
+  if (!parsed.ok) return { error: parsed.error };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.from("tasks").update({ title: parsed.value.title, duration_min: parsed.value.durationMin }).eq("id", taskId);
+  if (error) return { error: GENERIC };
+  await refresh(examId);
+  return { ok: "Salvato." };
+}
+
 export async function deleteTask(examId: string, taskId: string) {
   const { supabase } = await requireUser();
   await supabase.from("tasks").delete().eq("id", taskId);
@@ -222,8 +244,8 @@ export async function recordOutcome(examId: string, kind: "esame" | "idoneita", 
     .from("exams")
     .update(
       v.passed
-        ? { status: "superato", grade: v.grade, honors: v.honors, passed_on: v.date }
-        : { status: "in_corso", grade: null, honors: false, passed_on: null },
+        ? { status: "sostenuto", grade: v.grade, honors: v.honors, passed_on: v.date }
+        : { status: "in_preparazione", grade: null, honors: false, passed_on: null },
     )
     .eq("id", examId);
   if (error) return { error: GENERIC };
@@ -234,8 +256,22 @@ export async function recordOutcome(examId: string, kind: "esame" | "idoneita", 
 
 export async function undoOutcome(examId: string) {
   const { supabase } = await requireUser();
-  await supabase.from("exams").update({ status: "in_corso", grade: null, honors: false, passed_on: null }).eq("id", examId);
+  await supabase.from("exams").update({ status: "in_preparazione", grade: null, honors: false, passed_on: null }).eq("id", examId);
   await refresh(examId);
+}
+
+/** Cambio di stato dal Kanban, dalla lista o dalla pagina dell'esame. "Sostenuto" passa da recordOutcome (serve il voto). */
+export async function setExamStatus(examId: string, status: string): Promise<FormState> {
+  if (!isExamStatus(status) || status === "sostenuto") return { error: "Stato non valido." };
+  const { supabase } = await requireUser();
+  const { data: exam } = await supabase.from("exams").select("status").eq("id", examId).maybeSingle();
+  if (!exam) return { error: "Esame non trovato." };
+  // uscendo da "sostenuto" il voto viene cancellato
+  const patch = exam.status === "sostenuto" ? { status, grade: null, honors: false, passed_on: null } : { status };
+  const { error } = await supabase.from("exams").update(patch).eq("id", examId);
+  if (error) return { error: GENERIC };
+  await refresh(examId);
+  return { ok: "Stato aggiornato." };
 }
 
 /** Mette o toglie un appello dal calendario in abbonamento */

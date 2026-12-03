@@ -6,7 +6,7 @@ const e = (cfu: number, grade: number | null, extra: Partial<CareerExam> = {}): 
   grade,
   honors: false,
   kind: "esame",
-  status: grade === null ? "da_iniziare" : "superato",
+  status: grade === null ? "da_preparare" : "sostenuto",
   ...extra,
 });
 
@@ -19,8 +19,8 @@ describe("carriera", () => {
   it("esclude idoneità e esami non superati", () => {
     const avg = weightedAverage([
       e(6, 30),
-      e(3, null, { kind: "idoneita", status: "superato" }),
-      e(9, 18, { status: "in_corso" }),
+      e(3, null, { kind: "idoneita", status: "sostenuto" }),
+      e(9, 18, { status: "in_preparazione" }),
     ]);
     expect(avg).toBe(30);
   });
@@ -29,7 +29,7 @@ describe("carriera", () => {
     expect(formatDecimal(null)).toBe("—");
   });
   it("riepilogo: le idoneità contano nei CFU acquisiti", () => {
-    const s = careerSummary([e(10, 20), e(8, 22), e(3, null, { kind: "idoneita", status: "superato" }), e(12, null)], 180);
+    const s = careerSummary([e(10, 20), e(8, 22), e(3, null, { kind: "idoneita", status: "sostenuto" }), e(12, null)], 180);
     expect(s.earnedCfu).toBe(21);
     expect(s.plannedCfu).toBe(33);
     expect(s.missingCfu).toBe(159);
