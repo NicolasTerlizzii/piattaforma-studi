@@ -1,11 +1,12 @@
 /** Colonne configurabili della vista Lista degli esami ("Nome esame" è fissa e sempre prima) */
-export const EXAM_COLUMNS = ["anno", "stato", "lezioni", "ore"] as const;
+export const EXAM_COLUMNS = ["anno", "cfu", "stato", "lezioni", "ore"] as const;
 export type ExamColumn = (typeof EXAM_COLUMNS)[number];
 
 export const DEFAULT_EXAM_COLUMNS: ExamColumn[] = [...EXAM_COLUMNS];
 
 export const COLUMN_LABEL: Record<ExamColumn, string> = {
   anno: "Anno",
+  cfu: "CFU",
   stato: "Stato",
   lezioni: "N° videolezioni",
   ore: "Ore di video",
@@ -13,6 +14,7 @@ export const COLUMN_LABEL: Record<ExamColumn, string> = {
 
 const COLUMN_WIDTH: Record<ExamColumn, string> = {
   anno: "4.5rem",
+  cfu: "4rem",
   stato: "10.5rem",
   lezioni: "7.5rem",
   ore: "7rem",

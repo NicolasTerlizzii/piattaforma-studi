@@ -17,7 +17,7 @@ import { formatVideo, type ViewExam } from "./exam-views";
 type SortKey = "nome" | ExamColumn;
 type Sort = { key: SortKey; dir: 1 | -1 } | null;
 const SORT_LABEL: Record<SortKey, string> = { nome: "Nome esame", ...COLUMN_LABEL };
-const NUMERIC: ExamColumn[] = ["lezioni", "ore"];
+const NUMERIC: ExamColumn[] = ["cfu", "lezioni", "ore"];
 
 /** Sopra sm la riga è una griglia con le colonne scelte (--cols); sotto è una scheda su due righe */
 const GRID = "sm:grid sm:[grid-template-columns:var(--cols)] sm:items-center sm:gap-3";
@@ -28,6 +28,8 @@ function compare(a: ViewExam, b: ViewExam, key: SortKey): number {
       return a.name.localeCompare(b.name, "it");
     case "anno":
       return (a.year ?? 99) - (b.year ?? 99);
+    case "cfu":
+      return a.cfu - b.cfu;
     case "stato":
       return EXAM_STATUSES.indexOf(a.status) - EXAM_STATUSES.indexOf(b.status);
     case "lezioni":
@@ -86,6 +88,7 @@ export function ExamList({ exams, allIds, columns: savedColumns }: { exams: View
   const toggle = (key: SortKey) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   const totalLessons = rows.reduce((a, e) => a + e.lessonCount, 0);
   const totalSec = rows.reduce((a, e) => a + e.videoSec, 0);
+  const totalCfu = rows.reduce((a, e) => a + e.cfu, 0);
   const sortIcon = (key: SortKey) => (sort?.key === key ? sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : null);
 
   return (
@@ -227,7 +230,10 @@ export function ExamList({ exams, allIds, columns: savedColumns }: { exams: View
 
         <div role="row" className={cn("flex flex-wrap justify-between gap-x-3 border-t border-line bg-surface px-4 py-2.5 text-xs font-bold", GRID)}>
           {personal && <span role="cell" className="hidden sm:block" />}
-          <span role="cell">{rows.length} esami</span>
+          <span role="cell">
+            {rows.length} esami
+            {columns.includes("cfu") && <span className="sm:hidden"> · {totalCfu} CFU</span>}
+          </span>
           <span className="contents sm:hidden">
             <span role="cell" className="tabular-nums">
               {totalLessons} lezioni · {formatVideo(totalSec)}
@@ -235,7 +241,7 @@ export function ExamList({ exams, allIds, columns: savedColumns }: { exams: View
           </span>
           {columns.map((c) => (
             <span role="cell" key={c} className="hidden tabular-nums sm:block sm:text-right">
-              {c === "lezioni" ? `${totalLessons} lezioni` : c === "ore" ? formatVideo(totalSec) : ""}
+              {c === "lezioni" ? `${totalLessons} lezioni` : c === "ore" ? formatVideo(totalSec) : c === "cfu" ? `${totalCfu} CFU` : ""}
             </span>
           ))}
         </div>
@@ -252,6 +258,13 @@ function Cell({ column, exam: e, onStatus }: { column: ExamColumn; exam: ViewExa
       return (
         <span role="cell" className="sm:text-sm sm:text-ink">
           {e.year ? `${e.year}° anno` : <span aria-label="Anno non indicato">—</span>}
+        </span>
+      );
+    case "cfu":
+      return (
+        <span role="cell" className="tabular-nums sm:text-right sm:text-sm sm:text-ink">
+          {e.cfu}
+          <span className="sm:hidden"> CFU</span>
         </span>
       );
     case "stato":

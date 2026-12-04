@@ -199,14 +199,16 @@ function KanbanCard({
       )}
     >
       <div className="flex items-start gap-1">
-        <Link href={`/esami/${exam.id}`} draggable={false} className="min-w-0 flex-1 text-sm font-bold leading-tight after:absolute after:inset-0 after:rounded-2xl">
+        <Link href={`/esami/${exam.id}`} draggable={false} className="min-w-0 flex-1 break-words text-sm font-bold leading-tight after:absolute after:inset-0 after:rounded-2xl">
           {exam.name}
         </Link>
         <StatusSelect exam={exam} onChange={onMove} onMoveUp={onMoveUp} onMoveDown={onMoveDown} variant="icon" className="relative z-10 -mr-1 -mt-1" />
       </div>
-      <div className="mt-2 flex flex-wrap gap-1 text-[11px] font-bold">
+      <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] font-bold">
+        <span className={cn("rounded-full px-2 py-0.5 font-extrabold", passed ? "border border-line text-ink" : "bg-black text-white")}>
+          {exam.cfu} CFU
+        </span>
         {exam.year && <Pill passed={passed}>{exam.year}° anno</Pill>}
-        <Pill passed={passed}>{exam.cfu} CFU</Pill>
         {passed ? (
           <span className="rounded-full bg-neon-green px-2 text-black">{exam.kind === "idoneita" ? "Idoneo" : `${exam.grade}${exam.honors ? "L" : ""}`}</span>
         ) : (

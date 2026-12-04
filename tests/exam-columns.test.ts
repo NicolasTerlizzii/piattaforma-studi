@@ -18,7 +18,10 @@ describe("parseExamColumns", () => {
     expect(parseExamColumns([1])).toBeNull();
   });
   it("ripiega sulle colonne predefinite", () => {
-    expect(examColumnsOrDefault(null)).toEqual(["anno", "stato", "lezioni", "ore"]);
+    expect(examColumnsOrDefault(null)).toEqual(["anno", "cfu", "stato", "lezioni", "ore"]);
+  });
+  it("accetta la colonna CFU", () => {
+    expect(parseExamColumns(["cfu"])).toEqual(["cfu"]);
   });
 });
 
@@ -28,6 +31,7 @@ describe("columnPanelOrder", () => {
       { key: "ore", shown: true },
       { key: "stato", shown: true },
       { key: "anno", shown: false },
+      { key: "cfu", shown: false },
       { key: "lezioni", shown: false },
     ]);
   });
@@ -37,6 +41,7 @@ describe("gridTemplate", () => {
   it("costruisce le colonne nell'ordine scelto", () => {
     expect(gridTemplate(["ore", "anno"], false)).toBe("minmax(0,1fr) 7rem 4.5rem");
     expect(gridTemplate([], true)).toBe("1.75rem minmax(0,1fr)");
+    expect(gridTemplate(["anno", "cfu"], false)).toBe("minmax(0,1fr) 4.5rem 4rem");
   });
 });
 
